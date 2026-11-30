@@ -59,6 +59,7 @@ import { TEAM_COLOUR_MARK, discPaint, isLightColour } from '../utils_beach/teamC
 import { setTheme, useTheme } from '../utils_beach/theme_beach'
 import { isTeam1LeftInSet } from '../utils_beach/courtSides_beach'
 import { setFirstServer } from '../utils_beach/coinToss_beach'
+import { lineupHasPlayers } from '../utils_beach/beachLineup_beach'
 import { medicalFromAction, medicalRemaining, reconcileMedical, medicalEndInEvents, medicalTypeLabel, medicalPlayerLabel, formatDuration } from '../utils_beach/refereeMedical_beach'
 import { refereeEventLabel, REFEREE_DISPLAYABLE_EVENTS, BMP_PER_SET } from '../utils_beach/refereeEventLabel_beach'
 
@@ -1417,8 +1418,10 @@ export default function Referee({ matchId, onExit, isMasterMode }) {
         e => (e.setIndex || 1) === currentSetIndex
       )
 
-      const team1LineupEvents = currentSetEvents.filter(e => e.type === 'lineup' && e.payload?.team === 'team1')
-      const team2LineupEvents = currentSetEvents.filter(e => e.type === 'lineup' && e.payload?.team === 'team2')
+      // A lineup without players (an earlier "Add event › Lineup" stored six
+      // empty places) shows nothing: the team's players are used instead
+      const team1LineupEvents = currentSetEvents.filter(e => e.type === 'lineup' && e.payload?.team === 'team1' && lineupHasPlayers(e.payload?.lineup))
+      const team2LineupEvents = currentSetEvents.filter(e => e.type === 'lineup' && e.payload?.team === 'team2' && lineupHasPlayers(e.payload?.lineup))
 
       const latestTeam1Lineup = team1LineupEvents[team1LineupEvents.length - 1]
       const latestTeam2Lineup = team2LineupEvents[team2LineupEvents.length - 1]
