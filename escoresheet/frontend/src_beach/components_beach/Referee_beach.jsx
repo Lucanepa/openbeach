@@ -59,6 +59,7 @@ import { TEAM_COLOUR_MARK, discPaint, isLightColour } from '../utils_beach/teamC
 import { setTheme, useTheme } from '../utils_beach/theme_beach'
 import { isTeam1LeftInSet } from '../utils_beach/courtSides_beach'
 import { setFirstServer } from '../utils_beach/coinToss_beach'
+import { lineupHasPlayers } from '../utils_beach/beachLineup_beach'
 import { medicalFromAction, medicalRemaining, reconcileMedical, medicalEndInEvents, medicalTypeLabel, medicalPlayerLabel, formatDuration } from '../utils_beach/refereeMedical_beach'
 import { refereeEventLabel, REFEREE_DISPLAYABLE_EVENTS, BMP_PER_SET } from '../utils_beach/refereeEventLabel_beach'
 
@@ -1417,8 +1418,10 @@ export default function Referee({ matchId, onExit, isMasterMode }) {
         e => (e.setIndex || 1) === currentSetIndex
       )
 
-      const team1LineupEvents = currentSetEvents.filter(e => e.type === 'lineup' && e.payload?.team === 'team1')
-      const team2LineupEvents = currentSetEvents.filter(e => e.type === 'lineup' && e.payload?.team === 'team2')
+      // A lineup without players (an earlier "Add event › Lineup" stored six
+      // empty places) shows nothing: the team's players are used instead
+      const team1LineupEvents = currentSetEvents.filter(e => e.type === 'lineup' && e.payload?.team === 'team1' && lineupHasPlayers(e.payload?.lineup))
+      const team2LineupEvents = currentSetEvents.filter(e => e.type === 'lineup' && e.payload?.team === 'team2' && lineupHasPlayers(e.payload?.lineup))
 
       const latestTeam1Lineup = team1LineupEvents[team1LineupEvents.length - 1]
       const latestTeam2Lineup = team2LineupEvents[team2LineupEvents.length - 1]
@@ -2281,7 +2284,10 @@ export default function Referee({ matchId, onExit, isMasterMode }) {
       hasExpulsion = sanctions.some(s => s.type === 'expulsion')
       hasDisqualification = sanctions.some(s => s.type === 'disqualification')
     } else {
-      shouldShowBall = legacyIsServing
+      // A line-up of plain numbers ({ I: 4, III: 7 }, a line-up added by
+      // hand): the ball at the set's server only, not at both players
+      const serverNumber = data.currentSet?.serverNumber
+      shouldShowBall = !!legacyIsServing && (serverNumber == null || serverNumber === '' || String(serverNumber) === String(number))
       const sanctions = getPlayerSanctions(team, number)
       hasWarning = sanctions.some(s => s.payload?.type === 'warning')
       hasPenalty = sanctions.some(s => s.payload?.type === 'penalty')

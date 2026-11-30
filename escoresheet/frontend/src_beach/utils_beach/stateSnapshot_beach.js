@@ -1,7 +1,8 @@
 import Dexie from 'dexie'
 import { leftTeamInSet } from './courtSides_beach'
-import { labelsInDesignation } from './coinToss_beach'
+import { labelsInDesignation, setFirstServer } from './coinToss_beach'
 import { effectiveTeamColour } from './teamColours_beach'
+import { lineupHasPlayers } from './beachLineup_beach'
 
 /**
  * The full match state at this moment, read fresh from IndexedDB: what the
@@ -96,30 +97,15 @@ export async function captureFullStateSnapshot(db, matchId, { uptoSeq = null } =
     const timeoutsA = teamAKey === 'team1' ? timeouts.team1 : timeouts.team2
     const timeoutsB = teamAKey === 'team1' ? timeouts.team2 : timeouts.team1
 
-    // Substitutions with details team1
-    const subsDetails = currentSetEvents.filter(e => e.type === 'substitution').reduce((acc, e) => {
-      const team = e.payload?.team
-      if (team) {
-        if (!acc[team]) acc[team] = []
-        acc[team].push({
-          playerIn: e.payload?.playerIn,
-          playerOut: e.payload?.playerOut,
-          position: e.payload?.position,
-          exceptional: e.payload?.exceptional || false,
-          ts: e.ts
-        })
-      }
-      return acc
-    }, { team1: [], team2: [] })
-    const subsA = teamAKey === 'team1' ? subsDetails.team1 : subsDetails.team2
-    const subsB = teamAKey === 'team1' ? subsDetails.team2 : subsDetails.team1
-
-    // Get lineups - check ALL events that have lineup data (lineup, rotation, substitution, etc.)
+    // Get lineups - check ALL events that have lineup data (lineup events, older rotation lineups)
     const getLineupForTeam = (teamKey) => {
-      // Find all events for this team in current set that have lineup data
+      // Find all events for this team in current set that have lineup data.
+      // A lineup without players is skipped: an earlier "Add event › Lineup"
+      // stored six empty places (I-VI), which emptied the team on the
+      // referee and live screens; the team's players are shown instead.
       const eventsWithLineup = allEvents
         .filter(e => e.payload?.team === teamKey && e.setIndex === currentSet.index &&
-          (e.payload?.lineup || e.payload?.newLineup))
+          lineupHasPlayers(e.payload?.newLineup || e.payload?.lineup))
         .sort((a, b) => (a.seq || 0) - (b.seq || 0))
 
       if (eventsWithLineup.length === 0) return null
@@ -146,12 +132,15 @@ export async function captureFullStateSnapshot(db, matchId, { uptoSeq = null } =
     let rawLineupB = getLineupForTeam(teamBKey)
 
     // Beach volleyball fallback: build lineup from team players when no lineup events exist
-    // First-serving team: positions I (first server) and III (second server)
+    // First-serving team in this set: positions I (first server) and III (second server)
     // Second-serving team: positions II (first server) and IV (second server)
+    // (the set's own first server: set 2 and set 3 have theirs, as a lineup
+    // added by hand; it took set 1's for every set)
     const set1FirstServe = match.firstServe || 'team1'
+    const lineupFirstServe = setFirstServer(match, currentSet.index)
     const buildBasicLineup = (playersDb, teamKey) => {
       if (!playersDb || playersDb.length === 0) return null
-      const thisTeamServesFirst = teamKey === set1FirstServe
+      const thisTeamServesFirst = teamKey === lineupFirstServe
       const pos1 = thisTeamServesFirst ? 'I' : 'II'
       const pos2 = thisTeamServesFirst ? 'III' : 'IV'
       const firstServeNum = teamKey === 'team1' ? match.team1FirstServe : match.team2FirstServe
@@ -388,8 +377,6 @@ export async function captureFullStateSnapshot(db, matchId, { uptoSeq = null } =
       // Counts & history
       timeoutsA,
       timeoutsB,
-      subsA,
-      subsB,
       sanctionsA,
       sanctionsB,
       matchTeamSanctionsA,

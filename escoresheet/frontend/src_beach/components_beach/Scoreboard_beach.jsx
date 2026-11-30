@@ -52,7 +52,8 @@ import { teamBmpBlockReason } from '../utils_beach/bmpAvailability_beach'
 import { TTO_TOTAL, courtChangeEvery, hasTechnicalTimeout, nextCourtEvents } from '../utils_beach/courtRhythm_beach'
 import PhoneScoreboard from './scoreboard/PhoneScoreboard_beach.jsx'
 import IntervalChoice, { ServeOrder } from './scoreboard/IntervalChoice_beach.jsx'
-import { intervalChooser, intervalChoiceKey as intervalChoiceKeyOf, cleanIntervalChoices } from '../utils_beach/intervalChoice_beach'
+import { intervalChooser, intervalChoiceKey as intervalChoiceKeyOf, cleanIntervalChoices, serviceOrderOf, playerShortName } from '../utils_beach/intervalChoice_beach'
+import { buildBeachLineup, serviceOrderText } from '../utils_beach/beachLineup_beach'
 import { PHONE_RECENT_MAX_LINES, detectDisplayMode, dialogsCentred, isPhoneScreen, normaliseDisplayMode, phoneHeldSideways, phoneLayoutActive, readStoredDisplayMode, recentActions } from './scoreboard/phoneLayout_beach'
 import { defaultSetStartTime, scheduledClock, withActualStartTimeRemark, actualStartTimeLine, startScheduleOf, typedStartNear } from '../utils_beach/setStartTime_beach'
 import { withoutAutoRemarks, errorText as correctionErrorText, pointsToWin as setPointsToWin } from '../utils_beach/corrections_beach'
@@ -85,6 +86,7 @@ import { cn } from '../ui/volleyui/cn.js'
 import { FOCUS_RING } from '../ui/volleyui/Button.jsx'
 import { AppSpinner } from '../ui/volleyui/AppSpinner.jsx'
 import { modalCancelClass, modalPrimaryClass, ActionSheet, ActionSheetItem } from '../ui/volleyui/Modal.jsx'
+import { Select } from '../ui/volleyui/Select.jsx'
 import { dayLabel, timeSecondsLabel } from '../ui/volleyui/format.js'
 import { openAppWindow } from '../utils_beach/openAppWindow_beach'
 // The PDF sheet window's messages: own origin and window only, no PINs (audit SEC-43)
@@ -214,7 +216,7 @@ const SB_EYEBROW = 'text-[11px] font-semibold uppercase tracking-[0.12em] text-s
  * This component uses TWO write paths to Supabase (see useSyncQueue.js for full docs):
  *
  * 1. QUEUED: Events, sets, match metadata → db.sync_queue → processed async
- *    Used for: All scoring events, substitutions, timeouts, sanctions
+ *    Used for: All scoring events, timeouts, sanctions
  *    Why: Offline-first, dependency ordering, retry-safe
  *
  * 2. DIRECT: match_live_state → supabase.upsert() immediately
@@ -380,10 +382,13 @@ export default function Scoreboard({ matchId, scorerAttentionTrigger = null, onF
     lineup: false,     // Change Current Lineup
     scores: false,     // Score & Sets
     matchSettings: false, // Match Settings (teams setup, status, sides)
-    events: false,     // Event History (points, timeouts, subs, sanctions)
+    events: false,     // Event History (points, timeouts, sanctions)
     advanced: false,   // Advanced (add events, delete events, times)
     summary: false     // Manual Changes Summary
   })
+  // Advanced › Add an event: its type and team, and for a line-up the
+  // player who serves first (player 1; '' = the team's first server)
+  const [manualNewEvent, setManualNewEvent] = useState({ type: 'point', team: 'team1', firstServer: '' })
   const [manualChangesLog, setManualChangesLog] = useState([])
   const [showCurrentSetAdjustment, setShowCurrentSetAdjustment] = useState(false)
   const [showRemarks, setShowRemarks] = useState(false)
@@ -1514,15 +1519,13 @@ const [betweenSetsCountdown, setBetweenSetsCountdown] = useState(null) // { coun
         // Rich lineups with all position data
         lineup_a: snapshot.lineupA,
         lineup_b: snapshot.lineupB,
-        // Timeouts and subs (send full array for referee to see substitution details)
+        // Timeouts
         timeouts_a: snapshot.timeoutsA,
         timeouts_b: snapshot.timeoutsB,
         // Serving player number and BMP challenges used (for scoreboard/livescore display)
         ...(snapshot.serverNumber ? { server_number: snapshot.serverNumber } : {}),
         challenges_used_a: snapshot.challengesUsedA || 0,
         challenges_used_b: snapshot.challengesUsedB || 0,
-        subs_a: snapshot.subsA?.length > 0 ? snapshot.subsA : null,
-        subs_b: snapshot.subsB?.length > 0 ? snapshot.subsB : null,
         // All sanctions (team, players) - match-wide, persist across sets
         sanctions_a: snapshot.matchTeamSanctionsA?.length > 0 ? snapshot.matchTeamSanctionsA : null,
         sanctions_b: snapshot.matchTeamSanctionsB?.length > 0 ? snapshot.matchTeamSanctionsB : null,
@@ -2982,7 +2985,7 @@ const [betweenSetsCountdown, setBetweenSetsCountdown] = useState(null) // { coun
 
       if (!data?.set) return null
 
-      // skipMutex: true if caller already holds the mutex (e.g., confirmSubstitution);
+      // skipMutex: true if caller already holds the mutex;
       // inside an action, runAction holds it for the whole transaction (waiting
       // on a timer there would commit the transaction early)
       const shouldAcquireMutex = !options.skipMutex && !inAction()
@@ -3100,10 +3103,6 @@ const [betweenSetsCountdown, setBetweenSetsCountdown] = useState(null) // { coun
             // Get players for this team
             const teamPlayers = teamKey === 'team1' ? data.team1Players : data.team2Players
 
-            // Get substitution events for this team in this set
-            const substitutionEvents = allEventsForSync
-              .filter(e => e.type === 'substitution' && e.payload?.team === teamKey && e.setIndex === setIndex)
-
             // Get captain info
             const captainNum = teamKey === 'team1' ? match?.team1Captain : match?.team2Captain
             const courtCaptainNum = teamKey === 'team1' ? match?.team1CourtCaptain : match?.team2CourtCaptain
@@ -3126,13 +3125,6 @@ const [betweenSetsCountdown, setBetweenSetsCountdown] = useState(null) // { coun
               // Add serving info for position I or II (beach volleyball first servers)
               if ((position === 'I' || position === 'II') && isServingTeam) {
                 positionData.isServing = true
-              }
-
-              // Add substitution info
-              const subEvent = substitutionEvents.find(e => String(e.payload?.playerIn) === playerNumStr)
-              if (subEvent) {
-                positionData.isSubstituted = true
-                positionData.substitutedFor = subEvent.payload?.playerOut
               }
 
               // Add captain info
@@ -3256,13 +3248,11 @@ const [betweenSetsCountdown, setBetweenSetsCountdown] = useState(null) // { coun
         runOrDefer({ wantsSnapshot: true, run: (finalSnapshot) => broadcastToScoreboard(finalSnapshot ? pickLiveStateSnapshot(stateSnapshot, finalSnapshot) : stateSnapshot) })
 
         // Sync live state to Supabase for key events
-        const keyEvents = ['point', 'timeout', 'substitution', 'set_start', 'set_end', 'lineup', 'sanction', 'court_captain_designation']
+        const keyEvents = ['point', 'timeout', 'set_start', 'set_end', 'lineup', 'sanction', 'court_captain_designation']
         if (keyEvents.includes(type)) {
           const eventTeam = payload?.team || null
           let eventData = null
-          if (type === 'substitution') {
-            eventData = { playerIn: payload?.playerIn, playerOut: payload?.playerOut }
-          } else if (type === 'timeout') {
+          if (type === 'timeout') {
             // The time-out's length: the referee counts it from this row (a
             // tablet that joins in the time-out, one without the relay). It
             // said 30 while this screen and its relay action count 45, so
@@ -3281,10 +3271,9 @@ const [betweenSetsCountdown, setBetweenSetsCountdown] = useState(null) // { coun
               role: payload?.role || null
             }
           }
-          // For events that change the lineup, don't use cached snapshot - it was captured BEFORE the event
+          // A lineup event changes the lineup: don't use the cached snapshot - it was captured BEFORE the event
           // was added to the database. Let syncLiveStateToSupabase fetch a fresh one.
-          const lineupChangingEvents = ['substitution', 'lineup']
-          const useSnapshot = lineupChangingEvents.includes(type) ? null : stateSnapshot
+          const useSnapshot = type === 'lineup' ? null : stateSnapshot
           afterLiveState(type, eventTeam, eventData, useSnapshot)
         }
 
@@ -5255,14 +5244,6 @@ const [betweenSetsCountdown, setBetweenSetsCountdown] = useState(null) // { coun
       eventDescription = `${t('corrections.describe.point', 'Point')} — ${teamName} (${scoreText(team1Score, team2Score)})`
     } else if (event.type === 'timeout') {
       eventDescription = `${t('corrections.describe.timeout', 'Time-out')} — ${teamName}`
-    } else if (event.type === 'substitution') {
-      const playerOut = event.payload?.playerOut || '?'
-      const playerIn = event.payload?.playerIn || '?'
-      const isExceptional = event.payload?.isExceptional === true
-      const substitutionType = isExceptional
-        ? t('scoreboard.actions.exceptionalSubstitution', 'Exceptional substitution')
-        : t('scoreboard.actions.substitution', 'Substitution')
-      eventDescription = `${substitutionType} — ${teamName} (${t('scoreboard.actions.substitutionDetail', 'OUT: {{out}} IN: {{in}}', { out: playerOut, in: playerIn })}) (${scoreText(team1Score, team2Score)})`
     } else if (event.type === 'set_start') {
       // No time (as OpenVolley): it was an MM:SS of a numeric ts, and the
       // set start's ts is an ISO string, so every set read 'Set start — 00:00'
@@ -5291,9 +5272,11 @@ const [betweenSetsCountdown, setBetweenSetsCountdown] = useState(null) // { coun
         return null
       }
 
-      // Only show initial lineups as "Line-up setup"
+      // Only show initial lineups as "Line-up setup", with the service
+      // order when it names players ("1 #4, 2 #7"; an older empty one none)
       if (isInitial) {
-        eventDescription = `${t('scoreboard.actions.lineupSetup', 'Line-up setup')} — ${teamName}`
+        const order = serviceOrderText(event.payload?.lineup)
+        eventDescription = `${t('scoreboard.actions.lineupSetup', 'Line-up setup')} — ${teamName}${order ? ` (${order})` : ''}`
       } else {
         return null // Skip rotation lineups (they're part of the point)
       }
@@ -5929,7 +5912,7 @@ const [betweenSetsCountdown, setBetweenSetsCountdown] = useState(null) // { coun
   // OLD UNDO LOGIC REMOVED - The following complex per-event-type logic has been replaced
   // by the snapshot-based undo system above. Keeping this comment for reference.
   // Previously there were ~600 lines of event-specific undo handlers for:
-  // - substitution, timeout, sanction, set_end, rally_start, etc.
+  // - timeout, sanction, set_end, rally_start, etc.
   // Now all handled by simply restoring the previous event's stateSnapshot.
 
   const cancelUndo = useCallback(() => {
@@ -12097,7 +12080,6 @@ const [betweenSetsCountdown, setBetweenSetsCountdown] = useState(null) // { coun
                 switch (event.type) {
                   case 'point': return 'Point'
                   case 'timeout': return 'Timeout'
-                  case 'substitution': return event.payload?.isExceptional ? 'Exc. Sub' : 'Substitution'
                   case 'set_start': return 'Set Start'
                   case 'set_end': return 'Set End'
                   case 'rally_start': return 'Rally'
@@ -12204,11 +12186,6 @@ const [betweenSetsCountdown, setBetweenSetsCountdown] = useState(null) // { coun
                   }
                   case 'timeout':
                     return `${teamShortName} timeout`
-                  case 'substitution': {
-                    const playerOut = event.payload?.playerOut || '?'
-                    const playerIn = event.payload?.playerIn || '?'
-                    return `${teamShortName} OUT:${playerOut} IN:${playerIn}`
-                  }
                   case 'set_start':
                     return `Set ${event.setIndex || event.payload?.setIndex || '?'} started`
                   case 'set_end': {
@@ -12226,8 +12203,10 @@ const [betweenSetsCountdown, setBetweenSetsCountdown] = useState(null) // { coun
                   }
                   case 'coin_toss':
                     return `First serve: ${event.payload?.firstServe === event.payload?.teamA ? 'A' : 'B'}`
-                  case 'lineup':
-                    return event.payload?.isInitial ? `${teamShortName} lineup set` : `${teamShortName} lineup changed`
+                  case 'lineup': {
+                    const order = serviceOrderText(event.payload?.lineup)
+                    return `${teamShortName} ${event.payload?.isInitial ? 'lineup set' : 'lineup changed'}${order ? ` (${order})` : ''}`
+                  }
                   case 'sanction': {
                     const sanctionType = event.payload?.sanctionType || 'sanction'
                     const playerNum = event.payload?.playerNumber
@@ -13371,276 +13350,6 @@ const [betweenSetsCountdown, setBetweenSetsCountdown] = useState(null) // { coun
                     )
                   })()}
 
-                  {/* Edit Substitutions */}
-                  {data?.events && (() => {
-                    const substitutionEvents = data.events.filter(e => e.type === 'substitution').sort((a, b) => (b.seq || 0) - (a.seq || 0)).slice(0, 20)
-                    if (substitutionEvents.length === 0) return null
-
-                    return (
-                      <div
-                        className="manual-item"
-                        style={{
-                          display: 'flex',
-                          flexDirection: 'column',
-                          gap: '8px',
-                          paddingTop: '16px',
-                          borderTop: '1px solid var(--ov-hairline)'
-                        }}
-                      >
-                        <div style={{ fontWeight: 600, marginBottom: '8px' }}>Edit Substitutions ({substitutionEvents.length} most recent)</div>
-                        <div style={{ fontSize: '12px', color: 'var(--muted)', marginBottom: '12px' }}>
-                          {t('scoreboard.manual.subsHint')}
-                        </div>
-                        <div style={{
-                          maxHeight: '300px',
-                          overflowY: 'auto',
-                          display: 'flex',
-                          flexDirection: 'column',
-                          gap: '6px'
-                        }}>
-                          {substitutionEvents.map(event => {
-                            const setIndex = event.setIndex || 1
-                            const team = event.payload?.team
-                            const teamLabel = team === teamAKey ? 'A' : (team === teamBKey ? 'B' : '')
-                            const playerOut = event.payload?.playerOut
-                            const playerIn = event.payload?.playerIn
-                            const position = event.payload?.position
-
-                            // Calculate score at time of this substitution
-                            const setEvents = data.events.filter(e => e.setIndex === setIndex)
-                            const eventIndex = setEvents.findIndex(e => e.id === event.id)
-                            let team1Score = 0
-                            let team2Score = 0
-                            for (let i = 0; i < eventIndex; i++) {
-                              const e = setEvents[i]
-                              if (e.type === 'point') {
-                                if (e.payload?.team === 'team1') team1Score++
-                                else if (e.payload?.team === 'team2') team2Score++
-                              }
-                            }
-
-                            return (
-                              <div key={event.id} style={{
-                                display: 'flex',
-                                alignItems: 'center',
-                                gap: '8px',
-                                padding: '8px',
-                                background: 'var(--ov-sunken)',
-                                borderRadius: '4px',
-                                fontSize: '11px',
-                                flexWrap: 'wrap'
-                              }}>
-                                <span style={{ minWidth: '40px' }}>{t('scoreboard.manual.setN', { n: setIndex })}</span>
-                                <select
-                                  value={team || 'team1'}
-                                  onChange={async (e) => {
-                                    await db.events.update(event.id, {
-                                      payload: { ...event.payload, team: e.target.value }
-                                    })
-                                  }}
-                                  style={{
-                                    padding: '4px 6px',
-                                    fontSize: '11px',
-                                    background: 'var(--ov-card)',
-                                    border: '1px solid var(--ov-hairline-strong)',
-                                    borderRadius: '4px',
-                                    color: 'var(--text)',
-                                    minWidth: '70px'
-                                  }}
-                                >
-                                  <option value="team1" style={{ background: 'var(--ov-card)', color: 'var(--ov-text)' }}>Team 1</option>
-                                  <option value="team2" style={{ background: 'var(--ov-card)', color: 'var(--ov-text)' }}>Team 2</option>
-                                </select>
-                                <span style={{ fontSize: '10px', color: 'var(--muted)' }}>{team1Score}-{team2Score}</span>
-                                <select
-                                  value={position || 'I'}
-                                  onChange={async (e) => {
-                                    await db.events.update(event.id, {
-                                      payload: { ...event.payload, position: e.target.value }
-                                    })
-                                  }}
-                                  style={{
-                                    padding: '4px 6px',
-                                    fontSize: '11px',
-                                    background: 'var(--ov-card)',
-                                    border: '1px solid var(--ov-hairline-strong)',
-                                    borderRadius: '4px',
-                                    color: 'var(--text)',
-                                    width: '45px'
-                                  }}
-                                >
-                                  {['I', 'II', 'III', 'IV', 'V', 'VI'].map(pos => (
-                                    <option key={pos} value={pos} style={{ background: 'var(--ov-card)', color: 'var(--ov-text)' }}>{pos}</option>
-                                  ))}
-                                </select>
-                                <span style={{ fontSize: '10px' }}>{t('scoreboard.manual.out')}</span>
-                                <input
-                                  type="number"
-                                  min="1"
-                                  max="99"
-                                  value={playerOut || ''}
-                                  onChange={async (e) => {
-                                    const val = parseInt(e.target.value) || null
-                                    await db.events.update(event.id, {
-                                      payload: { ...event.payload, playerOut: val }
-                                    })
-                                  }}
-                                  style={{
-                                    width: '40px',
-                                    padding: '4px',
-                                    fontSize: '11px',
-                                    background: 'var(--ov-card)',
-                                    border: '1px solid var(--ov-hairline-strong)',
-                                    borderRadius: '4px',
-                                    color: 'var(--text)'
-                                  }}
-                                />
-                                <span style={{ fontSize: '10px' }}>{t('scoreboard.manual.in')}</span>
-                                <input
-                                  type="number"
-                                  min="1"
-                                  max="99"
-                                  value={playerIn || ''}
-                                  onChange={async (e) => {
-                                    const val = parseInt(e.target.value) || null
-                                    await db.events.update(event.id, {
-                                      payload: { ...event.payload, playerIn: val }
-                                    })
-                                  }}
-                                  style={{
-                                    width: '40px',
-                                    padding: '4px',
-                                    fontSize: '11px',
-                                    background: 'var(--ov-card)',
-                                    border: '1px solid var(--ov-hairline-strong)',
-                                    borderRadius: '4px',
-                                    color: 'var(--text)'
-                                  }}
-                                />
-                                <label style={{ fontSize: '9px', display: 'flex', alignItems: 'center', gap: '2px' }}>
-                                  <input
-                                    type="checkbox"
-                                    checked={event.payload?.isInjury || false}
-                                    onChange={async (e) => {
-                                      await db.events.update(event.id, {
-                                        payload: { ...event.payload, isInjury: e.target.checked }
-                                      })
-                                    }}
-                                    style={{ width: '12px', height: '12px', cursor: 'pointer' }}
-                                  />
-                                  Inj
-                                </label>
-                                <label style={{ fontSize: '9px', display: 'flex', alignItems: 'center', gap: '2px' }}>
-                                  <input
-                                    type="checkbox"
-                                    checked={event.payload?.isExceptional || false}
-                                    onChange={async (e) => {
-                                      await db.events.update(event.id, {
-                                        payload: { ...event.payload, isExceptional: e.target.checked }
-                                      })
-                                    }}
-                                    style={{ width: '12px', height: '12px', cursor: 'pointer' }}
-                                  />
-                                  Exc
-                                </label>
-                                <label style={{ fontSize: '9px', display: 'flex', alignItems: 'center', gap: '2px' }}>
-                                  <input
-                                    type="checkbox"
-                                    checked={event.payload?.isExpelled || false}
-                                    onChange={async (e) => {
-                                      await db.events.update(event.id, {
-                                        payload: { ...event.payload, isExpelled: e.target.checked }
-                                      })
-                                    }}
-                                    style={{ width: '12px', height: '12px', cursor: 'pointer' }}
-                                  />
-                                  Exp
-                                </label>
-                                <label style={{ fontSize: '9px', display: 'flex', alignItems: 'center', gap: '2px' }}>
-                                  <input
-                                    type="checkbox"
-                                    checked={event.payload?.isDisqualified || false}
-                                    onChange={async (e) => {
-                                      await db.events.update(event.id, {
-                                        payload: { ...event.payload, isDisqualified: e.target.checked }
-                                      })
-                                    }}
-                                    style={{ width: '12px', height: '12px', cursor: 'pointer' }}
-                                  />
-                                  Dsq
-                                </label>
-                                <button
-                                  className="danger"
-                                  onClick={async () => {
-                                    if (await askConfirm({ title: t('scoreboard.confirm.deleteSubstitutionEvent'), confirmLabel: t('common.delete'), tone: 'danger' })) {
-                                      const subTeam = event.payload?.team
-                                      const subPosition = event.payload?.position
-                                      const subPlayerOut = event.payload?.playerOut
-                                      const subSetIndex = event.setIndex
-
-                                      // Delete the substitution event (its cloud row too)
-                                      await discardEvents([event])
-
-                                      // Find and delete the lineup event created by this substitution
-                                      // Then restore the previous lineup with the original player
-                                      if (subTeam && subPosition && subPlayerOut) {
-                                        const allEvents = await db.events.where('matchId').equals(matchId).toArray()
-                                        const lineupEvents = allEvents
-                                          .filter(e => e.type === 'lineup' && e.payload?.team === subTeam && e.setIndex === subSetIndex)
-                                          .sort((a, b) => new Date(b.ts) - new Date(a.ts)) // Most recent first
-
-                                        if (lineupEvents.length > 1) {
-                                          // Delete the most recent lineup (created by the substitution)
-                                          const mostRecentLineup = lineupEvents[0]
-                                          await discardEvents([mostRecentLineup])
-
-                                          // Get the previous lineup and restore it with the original player
-                                          const previousLineup = lineupEvents[1]?.payload?.lineup || {}
-                                          const restoredLineup = { ...previousLineup }
-                                          restoredLineup[subPosition] = String(subPlayerOut)
-
-                                          // Get next sequence number
-                                          const maxSeq = allEvents.reduce((max, e) => Math.max(max, e.seq || 0), 0)
-                                          const nextSeq = Math.floor(maxSeq) + 1
-
-                                          // Create restored lineup event
-                                          const restoredPayload = { team: subTeam, lineup: restoredLineup, fromSubstitution: true }
-                                          await db.events.add({
-                                            matchId,
-                                            setIndex: subSetIndex,
-                                            type: 'lineup',
-                                            payload: restoredPayload,
-                                            ts: new Date().toISOString(),
-                                            seq: nextSeq
-                                          })
-                                        } else if (lineupEvents.length === 1) {
-                                          // Only one lineup - just update it to restore the original player
-                                          const currentLineup = lineupEvents[0]
-                                          const restoredLineup = { ...currentLineup.payload?.lineup }
-                                          restoredLineup[subPosition] = String(subPlayerOut)
-                                          await db.events.update(currentLineup.id, {
-                                            payload: { ...currentLineup.payload, lineup: restoredLineup }
-                                          })
-                                        }
-                                      }
-                                    }
-                                  }}
-                                  style={{
-                                    padding: '4px 8px',
-                                    fontSize: '10px',
-                                    marginLeft: 'auto'
-                                  }}
-                                >
-                                  {t('common.delete')}
-                                </button>
-                              </div>
-                            )
-                          })}
-                        </div>
-                      </div>
-                    )
-                  })()}
-
                   {/* Edit Sanctions */}
                   {data?.events && (() => {
                     const sanctionEvents = data.events.filter(e => e.type === 'sanction').sort((a, b) => (b.seq || 0) - (a.seq || 0)).slice(0, 20)
@@ -13944,134 +13653,176 @@ const [betweenSetsCountdown, setBetweenSetsCountdown] = useState(null) // { coun
                   )}
 
                   {/* Add New Event */}
-                  <div
-                    className="manual-item"
-                    style={{
-                      display: 'flex',
-                      flexDirection: 'column',
-                      gap: '8px',
-                      paddingTop: '16px',
-                      borderTop: '1px solid var(--ov-hairline)'
-                    }}
-                  >
-                    <div style={{ fontWeight: 600, marginBottom: '8px' }}>{t('scoreboard.manual.addEventTitle')}</div>
-                    <div style={{ fontSize: '12px', color: 'var(--muted)', marginBottom: '12px' }}>
-                      {t('scoreboard.manual.addEventHint')}
-                    </div>
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                        <label style={{ fontSize: '12px', minWidth: '100px' }}>{t('scoreboard.manual.eventType')}</label>
-                        <select
-                          id="newEventType"
-                          style={{
-                            flex: 1,
-                            padding: '6px 8px',
-                            fontSize: '12px',
-                            background: 'var(--ov-card)',
-                            border: '1px solid var(--ov-hairline-strong)',
-                            borderRadius: '4px',
-                            color: 'var(--text)'
-                          }}
-                        >
-                          <option value="point" style={{ background: 'var(--ov-card)', color: 'var(--text)' }}>{t('scoreboard.manual.typePoint')}</option>
-                          <option value="timeout" style={{ background: 'var(--ov-card)', color: 'var(--text)' }}>{t('scoreboard.manual.typeTimeout')}</option>
-                          <option value="substitution" style={{ background: 'var(--ov-card)', color: 'var(--text)' }}>{t('scoreboard.manual.typeSubstitution')}</option>
-                          <option value="sanction" style={{ background: 'var(--ov-card)', color: 'var(--text)' }}>{t('scoreboard.manual.typeSanction')}</option>
-                          <option value="lineup" style={{ background: 'var(--ov-card)', color: 'var(--text)' }}>{t('scoreboard.manual.typeLineup')}</option>
-                          <option value="replay" style={{ background: 'var(--ov-card)', color: 'var(--text)' }}>{t('scoreboard.manual.typeReplay')}</option>
-                          <option value="rally_start" style={{ background: 'var(--ov-card)', color: 'var(--text)' }}>{t('scoreboard.manual.typeRallyStart')}</option>
-                          <option value="set_start" style={{ background: 'var(--ov-card)', color: 'var(--text)' }}>{t('scoreboard.manual.typeSetStart')}</option>
-                          <option value="set_end" style={{ background: 'var(--ov-card)', color: 'var(--text)' }}>{t('scoreboard.manual.typeSetEnd')}</option>
-                        </select>
-                      </div>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                        <label style={{ fontSize: '12px', minWidth: '100px' }}>{t('scoreboard.manual.set')}</label>
-                        <select
-                          id="newEventSet"
-                          style={{
-                            flex: 1,
-                            padding: '6px 8px',
-                            fontSize: '12px',
-                            background: 'var(--ov-card)',
-                            border: '1px solid var(--ov-hairline-strong)',
-                            borderRadius: '4px',
-                            color: 'var(--text)'
-                          }}
-                        >
-                          {data?.sets?.sort((a, b) => a.index - b.index).map(set => (
-                            <option key={set.id} value={set.index} style={{ background: 'var(--ov-card)', color: 'var(--text)' }}>{t('scoreboard.manual.setN', { n: set.index })}</option>
-                          ))}
-                        </select>
-                      </div>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                        <label style={{ fontSize: '12px', minWidth: '100px' }}>{t('scoreboard.manual.team')}</label>
-                        <select
-                          id="newEventTeam"
-                          style={{
-                            flex: 1,
-                            padding: '6px 8px',
-                            fontSize: '12px',
-                            background: 'var(--ov-card)',
-                            border: '1px solid var(--ov-hairline-strong)',
-                            borderRadius: '4px',
-                            color: 'var(--text)'
-                          }}
-                        >
-                          <option value="team1" style={{ background: 'var(--ov-card)', color: 'var(--text)' }}>Team 1</option>
-                          <option value="team2" style={{ background: 'var(--ov-card)', color: 'var(--text)' }}>Team 2</option>
-                        </select>
-                      </div>
-                      <button
-                        className="secondary"
-                        onClick={async () => {
-                          const eventType = document.getElementById('newEventType')?.value
-                          const setIndex = parseInt(document.getElementById('newEventSet')?.value || '1')
-                          const team = document.getElementById('newEventTeam')?.value
-
-                          if (!eventType || !setIndex || !team) {
-                            showAlert(t('scoreboard.manual.fillAll'), 'warning')
-                            return
-                          }
-
-                          // Get next sequence number
-                          const allEvents = await db.events.where('matchId').equals(matchId).toArray()
-                          const maxSeq = allEvents.reduce((max, e) => Math.max(max, e.seq || 0), 0)
-
-                          const payload = { team }
-
-                          // Add type-specific fields
-                          if (eventType === 'substitution') {
-                            payload.position = 'I'
-                            payload.playerOut = null
-                            payload.playerIn = null
-                          } else if (eventType === 'sanction') {
-                            payload.type = 'warning'
-                          } else if (eventType === 'lineup') {
-                            payload.lineup = { I: null, II: null, III: null, IV: null, V: null, VI: null }
-                            payload.isInitial = true
-                          }
-
-                          const debugSeq = maxSeq + 1
-                          const debugEventId = await db.events.add({
-                            matchId,
-                            setIndex,
-                            type: eventType,
-                            payload,
-                            ts: new Date().toISOString(),
-                            seq: debugSeq
-                          })
-
-                          showAlert('Event added. You can now edit it in the sections above.', 'success')
-                        }}
+                  {(() => {
+                    // A label and its field (the kit's native select) on one
+                    // row; on a narrow screen (a phone) the field goes under
+                    // its label at full width instead of cutting its text
+                    const rowStyle = { display: 'flex', alignItems: 'center', flexWrap: 'wrap', columnGap: '12px', rowGap: '4px' }
+                    const fieldStyle = { flex: '1 1 11rem', minWidth: 0 }
+                    const labelStyle = { fontSize: '12px', minWidth: '100px' }
+                    const newType = manualNewEvent.type
+                    const newTeam = manualNewEvent.team
+                    // Line-up (beach, rule 7.6): the team's two players in
+                    // their service order, player 1 serves first. Player 1
+                    // defaults to the team's first server of the coin toss.
+                    const roster = [...((newTeam === 'team1' ? data?.team1Players : data?.team2Players) || [])]
+                      .filter(p => p && p.number !== undefined && p.number !== null && p.number !== '')
+                      .sort((a, b) => Number(a.number) - Number(b.number))
+                      .slice(0, 2)
+                    const teamFirstServe = newTeam === 'team1' ? data?.match?.team1FirstServe : data?.match?.team2FirstServe
+                    const { first, second } = serviceOrderOf(roster, manualNewEvent.firstServer !== '' ? manualNewEvent.firstServer : teamFirstServe)
+                    const who = (p) => (p ? `#${p.number}${p.name ? ` ${p.name}` : ''}` : '–')
+                    return (
+                      <div
+                        className="manual-item"
                         style={{
-                          padding: '8px 16px',
-                          fontSize: '12px'
+                          display: 'flex',
+                          flexDirection: 'column',
+                          gap: '8px',
+                          paddingTop: '16px',
+                          borderTop: '1px solid var(--ov-hairline)'
                         }}
                       >
-                        {t('scoreboard.manual.addEvent')}
-                      </button>
-                    </div>
-                  </div>
+                        <div style={{ fontWeight: 600, marginBottom: '8px' }}>{t('scoreboard.manual.addEventTitle')}</div>
+                        <div style={{ fontSize: '12px', color: 'var(--muted)', marginBottom: '12px' }}>
+                          {t('scoreboard.manual.addEventHint')}
+                        </div>
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                          <div style={rowStyle}>
+                            <label htmlFor="newEventType" style={labelStyle}>{t('scoreboard.manual.eventType')}</label>
+                            <Select
+                              id="newEventType"
+                              value={newType}
+                              onChange={(e) => setManualNewEvent(prev => ({ ...prev, type: e.target.value }))}
+                              style={fieldStyle}
+                            >
+                              <option value="point">{t('scoreboard.manual.typePoint')}</option>
+                              <option value="timeout">{t('scoreboard.manual.typeTimeout')}</option>
+                              <option value="sanction">{t('scoreboard.manual.typeSanction')}</option>
+                              <option value="lineup">{t('scoreboard.manual.typeLineup')}</option>
+                              <option value="replay">{t('scoreboard.manual.typeReplay')}</option>
+                              <option value="rally_start">{t('scoreboard.manual.typeRallyStart')}</option>
+                              <option value="set_start">{t('scoreboard.manual.typeSetStart')}</option>
+                              <option value="set_end">{t('scoreboard.manual.typeSetEnd')}</option>
+                            </Select>
+                          </div>
+                          <div style={rowStyle}>
+                            <label htmlFor="newEventSet" style={labelStyle}>{t('scoreboard.manual.set')}</label>
+                            <Select id="newEventSet" style={fieldStyle}>
+                              {data?.sets?.sort((a, b) => a.index - b.index).map(set => (
+                                <option key={set.id} value={set.index}>{t('scoreboard.manual.setN', { n: set.index })}</option>
+                              ))}
+                            </Select>
+                          </div>
+                          <div style={rowStyle}>
+                            <label htmlFor="newEventTeam" style={labelStyle}>{t('scoreboard.manual.team')}</label>
+                            <Select
+                              id="newEventTeam"
+                              value={newTeam}
+                              onChange={(e) => setManualNewEvent(prev => ({ ...prev, team: e.target.value, firstServer: '' }))}
+                              style={fieldStyle}
+                            >
+                              <option value="team1">{t('common.team1', 'Team 1')}</option>
+                              <option value="team2">{t('common.team2', 'Team 2')}</option>
+                            </Select>
+                          </div>
+                          {newType === 'lineup' && (
+                            <div data-testid="manual-lineup-order" style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                              <div style={rowStyle}>
+                                <label htmlFor="newEventLineupFirst" style={labelStyle}>{t('scoreboard.manual.lineupPlayer', { n: 1 })}</label>
+                                {roster.length > 0 ? (
+                                  <Select
+                                    id="newEventLineupFirst"
+                                    value={first ? String(first.number) : ''}
+                                    onChange={(e) => setManualNewEvent(prev => ({ ...prev, firstServer: e.target.value }))}
+                                    style={fieldStyle}
+                                  >
+                                    {roster.map(p => (
+                                      <option key={p.id ?? p.number} value={String(p.number)}>{who({ number: p.number, name: playerShortName(p) })}</option>
+                                    ))}
+                                  </Select>
+                                ) : (
+                                  <span style={{ ...fieldStyle, fontSize: '12px', color: 'var(--muted)' }}>{t('scoreboard.manual.noPlayers')}</span>
+                                )}
+                              </div>
+                              <div style={rowStyle}>
+                                <span style={labelStyle}>{t('scoreboard.manual.lineupPlayer', { n: 2 })}</span>
+                                <span data-testid="manual-lineup-second" style={{ ...fieldStyle, fontSize: '12px', fontWeight: 600, overflowWrap: 'anywhere' }}>{who(second)}</span>
+                              </div>
+                              <div style={{ fontSize: '11px', color: 'var(--muted)' }}>{t('scoreboard.manual.lineupHint')}</div>
+                            </div>
+                          )}
+                          <button
+                            className="secondary"
+                            onClick={async () => {
+                              const eventType = manualNewEvent.type
+                              const setIndex = parseInt(document.getElementById('newEventSet')?.value || '1')
+                              const team = manualNewEvent.team
+
+                              if (!eventType || !setIndex || !team) {
+                                showAlert(t('scoreboard.manual.fillAll'), 'warning')
+                                return
+                              }
+                              if (eventType === 'lineup' && !first) {
+                                showAlert(t('scoreboard.manual.noPlayers'), 'warning')
+                                return
+                              }
+
+                              if (eventType === 'lineup') {
+                                // Player 1 and player 2 under the set's service
+                                // order keys (I / III serving first, else II / IV),
+                                // as every beach line-up in the app. Through
+                                // logEvent, as a scored event: its state snapshot,
+                                // its cloud row and the live state / referee
+                                // get the line-up (a raw insert reached none)
+                                const lineup = buildBeachLineup(first?.number, second?.number, setFirstServer(data?.match || {}, setIndex) === team)
+                                let logged = null
+                                try {
+                                  logged = await logEvent('lineup', { team, lineup, isInitial: true }, { setIndexOverride: setIndex })
+                                } catch (error) {
+                                  console.error('[Manual] Line-up not added:', error)
+                                }
+                                if (logged == null) {
+                                  showAlert(t('common.error'), 'error')
+                                  return
+                                }
+                                showAlert(t('scoreboard.manual.lineupAdded', { order: serviceOrderText(lineup) }), 'success')
+                                return
+                              }
+
+                              // Get next sequence number
+                              const allEvents = await db.events.where('matchId').equals(matchId).toArray()
+                              const maxSeq = allEvents.reduce((max, e) => Math.max(max, e.seq || 0), 0)
+
+                              const payload = { team }
+
+                              // Add type-specific fields
+                              if (eventType === 'sanction') {
+                                payload.type = 'warning'
+                              }
+
+                              await db.events.add({
+                                matchId,
+                                setIndex,
+                                type: eventType,
+                                payload,
+                                ts: new Date().toISOString(),
+                                seq: maxSeq + 1
+                              })
+
+                              showAlert(t('scoreboard.manual.eventAdded'), 'success')
+                            }}
+                            style={{
+                              padding: '8px 16px',
+                              fontSize: '12px'
+                            }}
+                          >
+                            {t('scoreboard.manual.addEvent')}
+                          </button>
+                        </div>
+                      </div>
+                    )
+                  })()}
 
                   {/* Delete Events (Simple List) */}
                   {data?.events && data.events.length > 0 && (
@@ -14110,10 +13861,9 @@ const [betweenSetsCountdown, setBetweenSetsCountdown] = useState(null) // { coun
                             const teamLabel = team === teamAKey ? 'A' : (team === teamBKey ? 'B' : '')
                             const description = eventType === 'point' ? `Point ${teamLabel}` :
                               eventType === 'timeout' ? `Timeout ${teamLabel}` :
-                                eventType === 'substitution' ? `Substitution ${teamLabel}` :
-                                  eventType === 'lineup' ? `Lineup ${teamLabel}` :
-                                    eventType === 'sanction' ? `Sanction ${teamLabel}` :
-                                      eventType
+                                eventType === 'lineup' ? `Lineup ${teamLabel}` :
+                                  eventType === 'sanction' ? `Sanction ${teamLabel}` :
+                                    eventType
 
                             return (
                               <div key={event.id} style={{
@@ -14754,17 +14504,6 @@ const [betweenSetsCountdown, setBetweenSetsCountdown] = useState(null) // { coun
                       const rightTotalTimeouts = finishedSets.reduce((sum, set) => {
                         return sum + (data?.events || []).filter(e =>
                           e.type === 'timeout' && e.setIndex === set.index && e.payload?.team === currentRightTeamKey
-                        ).length
-                      }, 0)
-
-                      const leftTotalSubs = finishedSets.reduce((sum, set) => {
-                        return sum + (data?.events || []).filter(e =>
-                          e.type === 'substitution' && e.setIndex === set.index && e.payload?.team === currentLeftTeamKey
-                        ).length
-                      }, 0)
-                      const rightTotalSubs = finishedSets.reduce((sum, set) => {
-                        return sum + (data?.events || []).filter(e =>
-                          e.type === 'substitution' && e.setIndex === set.index && e.payload?.team === currentRightTeamKey
                         ).length
                       }, 0)
 
@@ -17266,9 +17005,6 @@ const [betweenSetsCountdown, setBetweenSetsCountdown] = useState(null) // { coun
           </div>
         </Modal>
       )}
-
-      {/* Exceptional Substitution Modal */}
-
 
       {/* Set 3 Side and Service Modal */}
       {set3SideServiceModal && (() => {

@@ -5,6 +5,7 @@ import { Block } from '../ui/volleyui/Card.jsx'
 import { NOTICE } from '../ui/volleyui/tones.js'
 import { cn } from '../ui/volleyui/cn.js'
 import { backupFileTrust } from '../utils_beach/backupCrypto/envelope_beach'
+import { lineupHasPlayers, serviceOrderKeys } from '../utils_beach/beachLineup_beach'
 
 const points = (v) => (typeof v === 'number' ? v : Number(v) || 0)
 // An event's set in either shape: a local / JSON backup's setIndex, the
@@ -32,7 +33,9 @@ export function restorePreviewSummary(d = {}) {
   const latestSet = sets[sets.length - 1]
   const currentSetIndex = latestSet?.index || d.liveState?.current_set || 1
 
-  const lineupEvents = events.filter(e => e.type === 'lineup')
+  // A lineup without players (an earlier "Add event › Lineup" stored six
+  // empty places) is skipped
+  const lineupEvents = events.filter(e => e.type === 'lineup' && lineupHasPlayers(e.payload?.lineup))
   const lineupOf = (team, live) =>
     lineupEvents.find(e => e.payload?.team === team)?.payload?.lineup || (isDbFormat ? live : null) || null
 
@@ -69,16 +72,18 @@ const SANCTION_TONE = {
 }
 
 function Lineup({ lineup, t }) {
-  if (!lineup) return <p className="text-xs text-stone-500">{t('restorePreview.noLineup', 'No lineup')}</p>
+  // Player 1 and player 2 in service order (whatever keys the line-up has)
+  const keys = serviceOrderKeys(lineup)
+  if (keys.length === 0) return <p className="text-xs text-stone-500">{t('restorePreview.noLineup', 'No lineup')}</p>
   return (
     <div className="grid grid-cols-2 gap-2">
-      {['I', 'II'].map(pos => {
+      {keys.map((pos, i) => {
         const posData = lineup[pos]
         const num = typeof posData === 'object' ? posData?.number : posData
         const isServing = typeof posData === 'object' && posData?.isServing
         return (
           <div key={pos} className="rounded-lg border border-stone-200 bg-white px-2 py-1.5 text-center">
-            <div className="text-[11px] font-semibold uppercase tracking-wide text-stone-400">{pos}</div>
+            <div className="text-[11px] font-semibold uppercase tracking-wide text-stone-400">{i + 1}</div>
             <div className="text-sm font-semibold tabular-nums text-stone-900">
               {num || '–'}
               {isServing && <span className="ml-1 text-xs font-medium text-emerald-700">· {t('restorePreview.serves', 'serves')}</span>}

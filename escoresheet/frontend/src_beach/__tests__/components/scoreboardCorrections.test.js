@@ -149,7 +149,7 @@ describe('decision change reaches the server and the tablets', () => {
 describe('the event editor deletes in the app\'s own dialog, and in the cloud too', () => {
   it('every delete asks with askConfirm (a native confirm() reads as "yes" in the desktop app)', () => {
     expect(sb).not.toMatch(/if \(confirm\(t\(/)
-    for (const key of ['deletePointEvent', 'deleteTimeoutEvent', 'deleteSanctionEvent', 'deleteSubstitutionEvent', 'deleteEventGeneric']) {
+    for (const key of ['deletePointEvent', 'deleteTimeoutEvent', 'deleteSanctionEvent', 'deleteEventGeneric']) {
       expect(sb).toMatch(new RegExp(`await askConfirm\\(\\{ title: t\\('scoreboard\\.confirm\\.${key}'`))
     }
   })
