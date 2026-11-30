@@ -252,7 +252,7 @@ describe('Referee_beach: a line-up of the set from the events', () => {
   const disc = (number) => [...document.querySelectorAll('[data-player-disc]')]
     .find(el => el.textContent.includes(number) && ['I', 'II', 'III', 'IV'].includes(el.dataset.playerDisc) &&
       el.closest('[data-player-stack="left"]'))?.dataset.playerDisc
-  const send = async (team1Payload) => {
+  const send = async (team1Payload, extraEvents = []) => {
     render(<Referee matchId="match_seed" onExit={() => {}} isMasterMode={false} />)
     await waitFor(() => expect(relay.subscriber).toBeTypeOf('function'))
     await act(async () => {
@@ -261,7 +261,7 @@ describe('Referee_beach: a line-up of the set from the events', () => {
         match: { id: 'match_seed', status: 'live', coinTossTeamA: 'team1', firstServe: 'team2', team1FirstServe: 7, team2FirstServe: 3 },
         liveState: null,
         sets: [{ index: 1, team1Points: 3, team2Points: 2, finished: false, servingTeam: 'team1', serverNumber: 12 }],
-        events: [{ type: 'lineup', setIndex: 1, seq: 1, payload: team1Payload }]
+        events: [{ type: 'lineup', setIndex: 1, seq: 1, payload: team1Payload }, ...extraEvents]
       })
     })
     await settle()
@@ -277,6 +277,17 @@ describe('Referee_beach: a line-up of the set from the events', () => {
     const balls = document.querySelectorAll('img[alt="Ball"]')
     expect(balls.length).toBe(1)
     expect(balls[0].closest('[data-player-disc]').textContent).toContain('12')
+  })
+
+  it('the players keep their sanction cards (a warning on #7)', async () => {
+    await send({ team: 'team1', lineup: { I: 12, III: 7 }, isInitial: true, firstServer: 12 }, [
+      { type: 'sanction', setIndex: 1, seq: 2, ts: new Date().toISOString(), payload: { team: 'team1', type: 'warning', playerNumber: 7 } }
+    ])
+    const card = (number) => [...document.querySelectorAll('[data-player-disc]')]
+      .find(el => el.querySelector('[data-disc-number]')?.textContent === number && el.closest('[data-player-stack="left"]'))
+      ?.innerHTML.includes('rgb(253, 224, 71)') // the yellow card
+    expect(card('7')).toBe(true)
+    expect(card('12')).toBe(false)
   })
 
   it('an older line-up (no first server) as stored, as before', async () => {

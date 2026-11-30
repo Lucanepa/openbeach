@@ -13,6 +13,15 @@ describe('rallyStatusOf', () => {
     expect(rallyStatusOf([], 1)).toBe('idle')
   })
 
+  // a service order correction in the rally (a line-up: Manual changes, the
+  // Current set's "Server" switch) applies from the next serve: the rally
+  // stays in play and its point can be given (2026-11-30)
+  it('a line-up does not end the rally in play', () => {
+    expect(rallyStatusOf([ev('rally_start', 2), ev('lineup', 3)], 1)).toBe('in_play')
+    expect(rallyStatusOf([ev('rally_start', 2), ev('lineup', 3), ev('point', 4)], 1)).toBe('idle')
+    expect(rallyStatusOf([ev('set_start', 1), ev('lineup', 2)], 1)).toBe('idle')
+  })
+
   it('goes by seq, not by the order of the rows', () => {
     expect(rallyStatusOf([ev('point', 5), ev('rally_start', 4)], 1)).toBe('idle')
     expect(rallyStatusOf([ev('rally_start', 6), ev('point', 5)], 1)).toBe('in_play')

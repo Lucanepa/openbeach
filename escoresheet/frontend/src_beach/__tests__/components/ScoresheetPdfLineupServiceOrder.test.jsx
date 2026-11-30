@@ -32,7 +32,7 @@ const B = 'team2'
 // { lineup: team, first } (a line-up of the set, as logged by the app; with
 // `old: true` one without a first server, as older versions stored it).
 // The scorer serves by the set's order at each moment (teamFirstServer).
-function buildMatch(steps) {
+function buildMatch(steps, { finished = false } = {}) {
   let seq = 0
   let clock = 0
   const events = []
@@ -48,7 +48,27 @@ function buildMatch(steps) {
   const score = { team1: 0, team2: 0 }
   let serving = A
   const turns = { [A]: 1, [B]: 0 }
+  const lineupEvent = (step) => {
+    const keys = step.lineup === A ? ['I', 'III'] : ['II', 'IV']
+    ev('lineup', { team: step.lineup, lineup: { [keys[0]]: step.first, [keys[1]]: other(step.first) }, isInitial: true, firstServer: step.first })
+    first[step.lineup] = step.first
+  }
   for (const step of steps) {
+    // { inRally: { lineup, first }, winner }: a correction between a rally's
+    // start and its point (the rally stays in play)
+    if (typeof step === 'object' && step.inRally) {
+      const server = turns[serving] % 2 === 1 ? first[serving] : other(first[serving])
+      ev('rally_start', { servingTeam: serving, servingPlayerNumber: server })
+      lineupEvent(step.inRally)
+      const team = step.winner === 'A' ? A : B
+      score[team] += 1
+      ev('point', { team, score: { ...score } })
+      if (team !== serving) {
+        serving = team
+        turns[team] += 1
+      }
+      continue
+    }
     if (typeof step === 'object') {
       const keys = step.lineup === A ? ['I', 'III'] : ['II', 'IV']
       ev('lineup', {
@@ -87,7 +107,7 @@ function buildMatch(steps) {
     team_2Team: { id: 2, name: 'Gamma / Delta' },
     team_1Players: [{ id: 1, teamId: 1, number: 1, lastName: 'Alpha' }, { id: 2, teamId: 1, number: 2, lastName: 'Beta' }],
     team_2Players: [{ id: 3, teamId: 2, number: 1, lastName: 'Gamma' }, { id: 4, teamId: 2, number: 2, lastName: 'Delta' }],
-    sets: [{ id: 1, matchId: 7, index: 1, team1Points: score.team1, team2Points: score.team2, finished: false, startTime: '2026-11-30T09:00:00.000Z' }],
+    sets: [{ id: 1, matchId: 7, index: 1, team1Points: score.team1, team2Points: score.team2, finished, startTime: '2026-11-30T09:00:00.000Z', ...(finished ? { endTime: '2026-11-30T09:30:00.000Z' } : {}) }],
     events
   }
 }
@@ -125,6 +145,21 @@ describe('score sheet PDF: the service order boxes follow the set\'s line-up', (
     const later = fill(buildMatch([...steps, { lineup: A, first: 2 }, 'B']))
     expect(boxes(later, 'r3')).toEqual(['2'])
     expect(rows(later)).toEqual(['2', '1', '1', '2'])
+  })
+
+  it('a correction in the set\'s last rally: the final scores go where the rotation had that turn', () => {
+    // A's I (#1) serves to 13:0 and loses at 13; B's II serves to 13:20 and
+    // loses at 20; A's III (#2) serves from 14:20 to 21:20. In the last
+    // rally A's order is corrected (#2 first): that rally is still III's
+    // turn, so the final scores go where they go without the correction
+    const steps = [...Array(13).fill('A'), 'B', ...Array(19).fill('B'), 'A']
+    const plain = fill(buildMatch([...steps, ...Array(7).fill('A')], { finished: true }))
+    const corrected = fill(buildMatch([...steps, ...Array(6).fill('A'), { inRally: { lineup: A, first: 2 }, winner: 'A' }], { finished: true }))
+    expect([plain.s1_r1_player, plain.s1_r3_player]).toEqual(['1', '2'])
+    expect([corrected.s1_r1_player, corrected.s1_r3_player]).toEqual(['2', '1'])
+    const circled = (f) => Object.keys(f).filter(k => /^s1_r\d_pt_\d+_circled$/.test(k) && f[k] === 'true').map(k => `${k.split('_')[1]}=${f[k.replace('_circled', '')]}`).sort()
+    expect(circled(corrected)).toEqual(circled(plain))
+    expect(circled(plain)).toContain('r3=21')
   })
 
   it('an older line-up (no first server) changes nothing, as before', () => {

@@ -232,7 +232,7 @@ const OfficialCard = memo(function OfficialCard({
   useEffect(() => {
     if (isExpanded && cardRef.current) {
       setTimeout(() => {
-        cardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+        cardRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'start' })
       }, 100)
     }
   }, [isExpanded])
@@ -309,7 +309,7 @@ const LineJudgesCard = memo(function LineJudgesCard({
   useEffect(() => {
     if (isExpanded && cardRef.current) {
       setTimeout(() => {
-        cardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+        cardRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'start' })
       }, 100)
     }
   }, [isExpanded])

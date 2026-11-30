@@ -245,6 +245,8 @@ describe('Manual changes: a line-up drives the serve', () => {
     const job = (await db.sync_queue.toArray()).find(j => j.resource === 'event' && j.payload?.type === 'lineup')
     expect(job.payload).toMatchObject({ serve_team: 'team1', serve_player: 4 })
     expect(job.payload.payload.firstServer).toBe(4)
+    const servingIn = (lineup) => Object.values(lineup || {}).filter(p => p.isServing).map(p => p.number)
+    expect([...servingIn(job.payload.lineup_left), ...servingIn(job.payload.lineup_right)]).toEqual([4])
     // the match's own order (the coin toss's) is untouched
     expect((await db.matches.get(matchId)).team1FirstServe).toBe(7)
 
@@ -301,6 +303,11 @@ describe('Manual changes: a line-up drives the serve', () => {
     // #4 is player 1 now (I), so team 1's second turn is #7's (III)
     await waitFor(() => expect(ball()).toEqual(['team1 #7 III']))
     expect(place('team1', 4)).toBe('I')
+    // the cloud row: the server is #7 (second turn), marked at #7 only
+    const job = (await db.sync_queue.toArray()).find(j => j.resource === 'event' && j.payload?.type === 'lineup')
+    expect(job.payload).toMatchObject({ serve_team: 'team1', serve_player: 7 })
+    const servingIn = (lineup) => Object.values(lineup || {}).filter(p => p.isServing).map(p => p.number)
+    expect([...servingIn(job.payload.lineup_left), ...servingIn(job.payload.lineup_right)]).toEqual([7])
     // nothing scored or taken back
     expect(await ofType('point')).toHaveLength(3)
     const after = (await db.sets.toArray())[0]
@@ -332,6 +339,28 @@ describe('Manual changes: a line-up drives the serve', () => {
     await waitFor(async () => expect(await ofType('lineup')).toHaveLength(1), { timeout: 5000 })
     await waitFor(() => expect(place('team2', 2)).toBe('II'))
     expect(ball()).toEqual(['team1 #4 I'])
+    cleanup()
+  }, 90000)
+
+  it('a correction while the ball is in play keeps the rally in play: its point is given', async () => {
+    const matchId = await addMatch([{ setIndex: 1, type: 'rally_start', seq: 3, payload: { servingTeam: 'team1', servingPlayerNumber: 7 } }])
+    mount(matchId)
+    await waitFor(() => expect(button('Point A')).toBeTruthy(), { timeout: 8000 })
+    await openMenuItem('Manual changes')
+    await waitFor(() => expect(button('Current set')).toBeTruthy())
+    fireEvent.click(button('Current set'))
+    await waitFor(() => expect(button('Alpha / Beta Server: #7')).toBeTruthy())
+    await settle()
+    fireEvent.click(button('Alpha / Beta Server: #7'))
+    await waitFor(async () => expect(await ofType('lineup')).toHaveLength(1), { timeout: 5000 })
+    fireEvent.keyDown(document, { key: 'Escape' })
+    await settle()
+    await waitFor(() => expect(button('Point A')).toBeTruthy(), { timeout: 5000 })
+    fireEvent.click(button('Point A'))
+    await waitFor(async () => expect(await ofType('point')).toHaveLength(1), { timeout: 5000 })
+    expect((await ofType('point'))[0].payload.team).toBe('team1')
+    // team 1 keeps the serve: its first server by the new order, #4
+    await waitFor(() => expect(ball()).toEqual(['team1 #4 I']))
     cleanup()
   }, 90000)
 

@@ -2042,6 +2042,16 @@ export default function OpenbeachScoresheet({ matchData: initialMatchData, onDat
           // Determine initial serving player from first rally_start event
           // Service rotation order is global: I (1) -> II (2) -> III (3) -> IV (4) -> I (1) -> ...
           let currentServiceOrder: number | null = null; // Will be set from first rally_start event
+          // The place in the rotation of the last rally_start's server (its
+          // turn as the rotation had it: see servedBeforeLineup below)
+          let lastRallyServiceOrder: number | null = null;
+          // A rally served before its team's line-up of the set (a mid-set
+          // correction of the order) names a player of the old order
+          const servedBeforeItsLineup = (rally: any) => {
+            const team = rally?.payload?.servingTeam;
+            const lineup = team === 'team1' ? team1Lineup : team === 'team2' ? team2Lineup : null;
+            return !!lineup && (Number(rally?.seq) || 0) < (Number(lineup.seq) || 0);
+          };
 
           // Find first rally_start to determine initial service order (not
           // when a penalty took the first server's turn before it: that
@@ -2331,8 +2341,7 @@ export default function OpenbeachScoresheet({ matchData: initialMatchData, onDat
               // mid-set correction of the order) names the player of the old
               // order: its turn stays where the rotation has it (I, II, III,
               // IV), as the scorer counts the turns, under the corrected rows
-              const servingTeamLineup = servingTeamFromEvent === 'team1' ? team1Lineup : servingTeamFromEvent === 'team2' ? team2Lineup : null;
-              const servedBeforeLineup = !!servingTeamLineup && (Number(event.seq) || 0) < (Number(servingTeamLineup.seq) || 0);
+              const servedBeforeLineup = servedBeforeItsLineup(event);
               if (servingPlayerNumber && !servedBeforeLineup && serviceOrder && Object.keys(serviceOrder).length > 0) {
                 // Find which service order this player has - use String() to avoid type mismatch
                 const teamKey = servingTeamFromEvent === teamAKey ? teamAKey : teamBKey;
@@ -2374,6 +2383,7 @@ export default function OpenbeachScoresheet({ matchData: initialMatchData, onDat
               } else {
                 debugLog(`[PDF-TICK] rally_start: currentServiceOrder is NULL, cannot tick`);
               }
+              lastRallyServiceOrder = currentServiceOrder;
             } else if (event.type === 'timeout') {
               const timeoutTeam = event.payload?.team;
               // Record timeout with current score (left = requesting team, right = other team)
@@ -2660,7 +2670,13 @@ export default function OpenbeachScoresheet({ matchData: initialMatchData, onDat
               let servingTeamRowKey: string | null = null;
               let receivingTeamRowKey: string | null = null;
 
-              if (servingPlayerNumber && serviceOrder && Object.keys(serviceOrder).length > 0) {
+              if (servedBeforeItsLineup(lastRallyStart) && lastRallyServiceOrder !== null) {
+                // served before a correction of its team's order: its turn
+                // as the rotation had it, not the corrected row of its player
+                servingOrderAtEnd = lastRallyServiceOrder;
+                servingTeamRowKey = orderToRow[servingOrderAtEnd];
+                receivingTeamRowKey = orderToRow[(servingOrderAtEnd % 4) + 1];
+              } else if (servingPlayerNumber && serviceOrder && Object.keys(serviceOrder).length > 0) {
                 // Use team_up/team_down data to find player (use String() to avoid type mismatch)
                 const teamKey = servingTeamAtEnd;
                 const servingNumStr = String(servingPlayerNumber);

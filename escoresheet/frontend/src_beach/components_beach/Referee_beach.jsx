@@ -1432,10 +1432,19 @@ export default function Referee({ matchId, onExit, isMasterMode }) {
       // A service order line-up (beachLineup_beach): the players by the
       // set's service order, under the set's keys of now (as the scorer's
       // live state builds them), not the keys stored when it was added
+      // (the players' sanctions on them, as the live state carries them)
       const setServesFirst = setFirstServer(data.match || {}, currentSetIndex)
-      const ordered = (event, teamKey, players, captain, firstServe) => (isServiceOrderLineup(event) && players?.length > 0
-        ? buildFallbackLineup(players, servingTeam, teamKey, serverNumber, captain, setServesFirst, firstServe)
-        : null)
+      const ordered = (event, teamKey, players, captain, firstServe) => {
+        if (!isServiceOrderLineup(event) || !(players?.length > 0)) return null
+        const rebuilt = buildFallbackLineup(players, servingTeam, teamKey, serverNumber, captain, setServesFirst, firstServe)
+        for (const place of Object.values(rebuilt || {})) {
+          place.sanctions = data.events
+            .filter(e => e.type === 'sanction' && e.payload?.team === teamKey &&
+              (String(e.payload?.player) === String(place.number) || String(e.payload?.playerNumber) === String(place.number)))
+            .map(e => ({ type: e.payload?.type, ts: e.ts }))
+        }
+        return rebuilt
+      }
       let team1LineupData = ordered(latestTeam1Lineup, 'team1', data.team1Players, team1Captain, team1FirstServe) || latestTeam1Lineup?.payload?.lineup
       let team2LineupData = ordered(latestTeam2Lineup, 'team2', data.team2Players, team2Captain, team2FirstServe) || latestTeam2Lineup?.payload?.lineup
 

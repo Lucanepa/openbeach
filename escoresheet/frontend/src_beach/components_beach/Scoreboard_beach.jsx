@@ -3125,8 +3125,10 @@ const [betweenSetsCountdown, setBetweenSetsCountdown] = useState(null) // { coun
                 number: Number(playerNum) || playerNum
               }
 
-              // Add serving info for position I or II (beach volleyball first servers)
-              if ((position === 'I' || position === 'II') && isServingTeam) {
+              // The serving team's server (serve_player below: the second
+              // server on its second turn); without a number, its first
+              // server (position I or II) as before
+              if (isServingTeam && (serverNumber != null ? playerNumStr === String(serverNumber) : (position === 'I' || position === 'II'))) {
                 positionData.isServing = true
               }
 
@@ -3325,8 +3327,10 @@ const [betweenSetsCountdown, setBetweenSetsCountdown] = useState(null) // { coun
     if (!first || setIndex == null) return null
     const second = roster.find(p => p !== first)
     const payload = serviceOrderLineupPayload(teamKey, first.number, second?.number, setFirstServer(data?.match || {}, setIndex) === teamKey)
-    return logEvent('lineup', payload, { setIndexOverride: setIndex })
-  }, [data?.team1Players, data?.team2Players, data?.match, logEvent])
+    // ONE action: the event, its snapshot and its cloud job are written
+    // together or not at all (a failure leaves no line-up that serves)
+    return runAction(null, () => logEvent('lineup', payload, { setIndexOverride: setIndex }))
+  }, [data?.team1Players, data?.team2Players, data?.match, logEvent, runAction])
 
   const checkSetEnd = useCallback(async (set, team1Points, team2Points) => {
     // Don't show modal if it's already open
