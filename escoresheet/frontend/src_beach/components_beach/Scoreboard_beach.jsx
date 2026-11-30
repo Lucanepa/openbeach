@@ -13768,6 +13768,28 @@ const [betweenSetsCountdown, setBetweenSetsCountdown] = useState(null) // { coun
                                 return
                               }
 
+                              if (eventType === 'lineup') {
+                                // Player 1 and player 2 under the set's service
+                                // order keys (I / III serving first, else II / IV),
+                                // as every beach line-up in the app. Through
+                                // logEvent, as a scored event: its state snapshot,
+                                // its cloud row and the live state / referee
+                                // get the line-up (a raw insert reached none)
+                                const lineup = buildBeachLineup(first?.number, second?.number, setFirstServer(data?.match || {}, setIndex) === team)
+                                let logged = null
+                                try {
+                                  logged = await logEvent('lineup', { team, lineup, isInitial: true }, { setIndexOverride: setIndex })
+                                } catch (error) {
+                                  console.error('[Manual] Line-up not added:', error)
+                                }
+                                if (logged == null) {
+                                  showAlert(t('common.error'), 'error')
+                                  return
+                                }
+                                showAlert(t('scoreboard.manual.lineupAdded', { order: serviceOrderText(lineup) }), 'success')
+                                return
+                              }
+
                               // Get next sequence number
                               const allEvents = await db.events.where('matchId').equals(matchId).toArray()
                               const maxSeq = allEvents.reduce((max, e) => Math.max(max, e.seq || 0), 0)
@@ -13777,12 +13799,6 @@ const [betweenSetsCountdown, setBetweenSetsCountdown] = useState(null) // { coun
                               // Add type-specific fields
                               if (eventType === 'sanction') {
                                 payload.type = 'warning'
-                              } else if (eventType === 'lineup') {
-                                // Player 1 and player 2 under the set's service
-                                // order keys (I / III serving first, else II / IV),
-                                // as every beach line-up in the app
-                                payload.lineup = buildBeachLineup(first?.number, second?.number, setFirstServer(data?.match || {}, setIndex) === team)
-                                payload.isInitial = true
                               }
 
                               await db.events.add({
@@ -13794,9 +13810,7 @@ const [betweenSetsCountdown, setBetweenSetsCountdown] = useState(null) // { coun
                                 seq: maxSeq + 1
                               })
 
-                              showAlert(eventType === 'lineup'
-                                ? t('scoreboard.manual.lineupAdded', { order: serviceOrderText(payload.lineup) })
-                                : t('scoreboard.manual.eventAdded'), 'success')
+                              showAlert(t('scoreboard.manual.eventAdded'), 'success')
                             }}
                             style={{
                               padding: '8px 16px',

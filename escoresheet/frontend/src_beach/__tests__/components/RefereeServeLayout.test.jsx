@@ -210,3 +210,31 @@ describe('Referee_beach: serve ball and SERVE block layout', () => {
     expect(number).toBeGreaterThan(60)
   })
 })
+
+// A line-up of plain shirt numbers from the match's events (a line-up added
+// by hand under Manual changes, no live state yet): the ball at the set's
+// server only, not beside both players of the serving team (2026-11-30).
+describe('Referee_beach: a plain-number line-up', () => {
+  beforeEach(() => { relay.subscriber = null })
+
+  it('shows one serve ball, at the server', async () => {
+    render(<Referee matchId="match_seed" onExit={() => {}} isMasterMode={false} />)
+    await waitFor(() => expect(relay.subscriber).toBeTypeOf('function'))
+    await act(async () => {
+      relay.subscriber({
+        ...bundle('team1'),
+        liveState: null,
+        sets: [{ index: 1, team1Points: 3, team2Points: 2, finished: false, servingTeam: 'team1', serverNumber: 12 }],
+        events: [
+          { type: 'lineup', setIndex: 1, seq: 1, payload: { team: 'team1', lineup: { I: 12, III: 7 }, isInitial: true } },
+          { type: 'lineup', setIndex: 1, seq: 2, payload: { team: 'team2', lineup: { II: 3, IV: 21 }, isInitial: true } }
+        ]
+      })
+    })
+    await settle()
+    await waitFor(() => expect(document.querySelectorAll('[data-player-disc]').length).toBe(4))
+    const balls = document.querySelectorAll('img[alt="Ball"]')
+    expect(balls.length).toBe(1)
+    expect(balls[0].closest('[data-player-disc]').textContent).toContain('12')
+  })
+})

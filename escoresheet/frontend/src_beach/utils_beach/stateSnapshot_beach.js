@@ -1,6 +1,6 @@
 import Dexie from 'dexie'
 import { leftTeamInSet } from './courtSides_beach'
-import { labelsInDesignation } from './coinToss_beach'
+import { labelsInDesignation, setFirstServer } from './coinToss_beach'
 import { effectiveTeamColour } from './teamColours_beach'
 import { lineupHasPlayers } from './beachLineup_beach'
 
@@ -132,12 +132,15 @@ export async function captureFullStateSnapshot(db, matchId, { uptoSeq = null } =
     let rawLineupB = getLineupForTeam(teamBKey)
 
     // Beach volleyball fallback: build lineup from team players when no lineup events exist
-    // First-serving team: positions I (first server) and III (second server)
+    // First-serving team in this set: positions I (first server) and III (second server)
     // Second-serving team: positions II (first server) and IV (second server)
+    // (the set's own first server: set 2 and set 3 have theirs, as a lineup
+    // added by hand; it took set 1's for every set)
     const set1FirstServe = match.firstServe || 'team1'
+    const lineupFirstServe = setFirstServer(match, currentSet.index)
     const buildBasicLineup = (playersDb, teamKey) => {
       if (!playersDb || playersDb.length === 0) return null
-      const thisTeamServesFirst = teamKey === set1FirstServe
+      const thisTeamServesFirst = teamKey === lineupFirstServe
       const pos1 = thisTeamServesFirst ? 'I' : 'II'
       const pos2 = thisTeamServesFirst ? 'III' : 'IV'
       const firstServeNum = teamKey === 'team1' ? match.team1FirstServe : match.team2FirstServe

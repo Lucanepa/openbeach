@@ -2284,7 +2284,10 @@ export default function Referee({ matchId, onExit, isMasterMode }) {
       hasExpulsion = sanctions.some(s => s.type === 'expulsion')
       hasDisqualification = sanctions.some(s => s.type === 'disqualification')
     } else {
-      shouldShowBall = legacyIsServing
+      // A line-up of plain numbers ({ I: 4, III: 7 }, a line-up added by
+      // hand): the ball at the set's server only, not at both players
+      const serverNumber = data.currentSet?.serverNumber
+      shouldShowBall = !!legacyIsServing && (serverNumber == null || serverNumber === '' || String(serverNumber) === String(number))
       const sanctions = getPlayerSanctions(team, number)
       hasWarning = sanctions.some(s => s.payload?.type === 'warning')
       hasPenalty = sanctions.some(s => s.payload?.type === 'penalty')

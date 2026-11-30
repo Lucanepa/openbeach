@@ -3,8 +3,9 @@
 // 15.2.2); "Lineup" is the team's two players in their service order (rule
 // 7.6: player 1 serves first), stored under the set's service order keys as
 // every beach line-up in the app (I / III for the team serving first in the
-// set, II / IV for the other), not six empty places I to VI. Older data (a
-// substitution event, an empty six-place line-up) still shows.
+// set, II / IV for the other), not six empty places I to VI, and logged as a
+// scored event (snapshot, cloud row, live state). Older data (a substitution
+// event, an empty six-place line-up) still shows.
 // The real scoring screen over the real Dexie database (fake IndexedDB);
 // network off.
 import '../helpers/fakeIndexedDb'
@@ -131,6 +132,11 @@ describe('Manual changes › Add an event: beach line-up, no substitution', () =
     const [team1] = await ofType('lineup')
     expect(team1.setIndex).toBe(1)
     expect(team1.payload).toEqual({ team: 'team1', lineup: { I: 4, III: 7 }, isInitial: true })
+    // logged as a scored event: its state snapshot (the live state's line-up)
+    // and its cloud row
+    await waitFor(async () => expect((await db.events.get(team1.id)).stateSnapshot).toBeTruthy())
+    expect((await db.events.get(team1.id)).stateSnapshot.lineupA.I.number).toBe(4)
+    await waitFor(async () => expect((await db.sync_queue.toArray()).some(j => j.resource === 'event' && JSON.stringify(j.payload || {}).includes('"lineup"'))).toBe(true))
     await waitFor(() => expect(document.body.textContent).toContain('Line-up added: 1 #4, 2 #7.'))
 
     choose('newEventTeam', 'team2')

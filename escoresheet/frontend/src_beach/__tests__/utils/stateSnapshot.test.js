@@ -234,6 +234,21 @@ describe('captureFullStateSnapshot: line-ups added by hand', () => {
     expect(s.lineupB.IV).toMatchObject({ number: 1 })
   })
 
+  it('without a line-up, set 2\'s service order keys follow set 2\'s first server (I / III), not set 1\'s', async () => {
+    const matchId = await seedMatch() // set 1: team1 serves first
+    const set1 = (await db.sets.where('matchId').equals(matchId).toArray())[0]
+    await db.sets.update(set1.id, { team1Points: 21, team2Points: 15, finished: true })
+    await db.sets.add({ matchId, index: 2, team1Points: 0, team2Points: 0, finished: false })
+    const s = await captureFullStateSnapshot(db, matchId)
+    expect(s.currentSetIndex).toBe(2)
+    expect(s.servingTeam).toBe('team2')
+    // team2 (B) serves first in set 2: I and III; team1 (A): II and IV
+    expect(Object.keys(s.lineupB).sort()).toEqual(['I', 'III'])
+    expect(s.lineupB.I.number).toBe(2)
+    expect(Object.keys(s.lineupA).sort()).toEqual(['II', 'IV'])
+    expect(s.lineupA.II.number).toBe(1)
+  })
+
   it('no substitution details in the snapshot (beach has none)', async () => {
     const matchId = await seedMatch()
     const s = await captureFullStateSnapshot(db, matchId)
