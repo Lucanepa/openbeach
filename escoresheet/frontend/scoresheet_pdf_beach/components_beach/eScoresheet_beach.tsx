@@ -10,6 +10,8 @@ import { sheetRemarksText } from '../../src_beach/utils_beach/sheetRemarks_beach
 import { gameNumberValue } from '../../src_beach/utils_beach/gameNumber_beach.js';
 // @ts-ignore - JS module
 import { displayIdValue } from '../../src_beach/utils_beach/idValue_beach.js';
+// @ts-ignore - JS module
+import { latestServiceOrderLineup } from '../../src_beach/utils_beach/beachLineup_beach.js';
 import { fitPageContent } from './pageFit_beach';
 import { fitNameBox } from './nameFit_beach';
 // The scoretable's messages: its own origin and window only (audit SEC-43)
@@ -1443,6 +1445,18 @@ export default function OpenbeachScoresheet({ matchData: initialMatchData, onDat
             else team2FirstServe = firstServer;
           }
 
+          // A line-up of the set (Manual changes › Add event › Lineup, the
+          // Current set's server switch) is the team's service order for the
+          // whole set (beachLineup_beach teamFirstServer, the scorer's rule):
+          // it wins over the rallies served before it (a correction of the
+          // recorded order, rule 7.7.2), as the scoring screen serves by it
+          const team1Lineup = latestServiceOrderLineup(events, setNum, 'team1');
+          const team2Lineup = latestServiceOrderLineup(events, setNum, 'team2');
+          const team1LineupFirst = team1Lineup ? team1Lineup.payload.firstServer : null;
+          const team2LineupFirst = team2Lineup ? team2Lineup.payload.firstServer : null;
+          if (team1LineupFirst !== null) team1FirstServe = team1LineupFirst;
+          if (team2LineupFirst !== null) team2FirstServe = team2LineupFirst;
+
           // Fallback to match-level data only if no rally_start events exist for this set
           if (team1FirstServe === undefined) {
             team1FirstServe = match?.team1FirstServe || match?.coinTossData?.team1FirstServe;
@@ -2060,8 +2074,12 @@ export default function OpenbeachScoresheet({ matchData: initialMatchData, onDat
             }
           }
 
-          // Fallback: if no rally_start found, start with order 1
-          if (currentServiceOrder === null) {
+          // Fallback: if no rally_start found, start with order 1. With the
+          // team up's order from a line-up the set starts at I, its first
+          // server (a rally served before a mid-set correction names the
+          // player the line-up put in III)
+          const upOrderFromLineup = (teamUp === 'team1' ? team1LineupFirst : team2LineupFirst) !== null;
+          if (currentServiceOrder === null || upOrderFromLineup) {
             currentServiceOrder = 1;
           }
 
@@ -2309,7 +2327,13 @@ export default function OpenbeachScoresheet({ matchData: initialMatchData, onDat
               const servingTeamFromEvent = event.payload?.servingTeam;
               const servingPlayerNumber = event.payload?.servingPlayerNumber;
 
-              if (servingPlayerNumber && serviceOrder && Object.keys(serviceOrder).length > 0) {
+              // A rally served before its team's line-up of the set (a
+              // mid-set correction of the order) names the player of the old
+              // order: its turn stays where the rotation has it (I, II, III,
+              // IV), as the scorer counts the turns, under the corrected rows
+              const servingTeamLineup = servingTeamFromEvent === 'team1' ? team1Lineup : servingTeamFromEvent === 'team2' ? team2Lineup : null;
+              const servedBeforeLineup = !!servingTeamLineup && (Number(event.seq) || 0) < (Number(servingTeamLineup.seq) || 0);
+              if (servingPlayerNumber && !servedBeforeLineup && serviceOrder && Object.keys(serviceOrder).length > 0) {
                 // Find which service order this player has - use String() to avoid type mismatch
                 const teamKey = servingTeamFromEvent === teamAKey ? teamAKey : teamBKey;
                 const servingNumStr = String(servingPlayerNumber);

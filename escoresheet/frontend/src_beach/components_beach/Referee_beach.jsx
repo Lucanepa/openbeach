@@ -59,7 +59,7 @@ import { TEAM_COLOUR_MARK, discPaint, isLightColour } from '../utils_beach/teamC
 import { setTheme, useTheme } from '../utils_beach/theme_beach'
 import { isTeam1LeftInSet } from '../utils_beach/courtSides_beach'
 import { setFirstServer } from '../utils_beach/coinToss_beach'
-import { lineupHasPlayers } from '../utils_beach/beachLineup_beach'
+import { lineupHasPlayers, isServiceOrderLineup, teamFirstServer } from '../utils_beach/beachLineup_beach'
 import { medicalFromAction, medicalRemaining, reconcileMedical, medicalEndInEvents, medicalTypeLabel, medicalPlayerLabel, formatDuration } from '../utils_beach/refereeMedical_beach'
 import { refereeEventLabel, REFEREE_DISPLAYABLE_EVENTS, BMP_PER_SET } from '../utils_beach/refereeEventLabel_beach'
 
@@ -1392,8 +1392,11 @@ export default function Referee({ matchId, onExit, isMasterMode }) {
     const team1Captain = data.match?.team1Captain || null
     const team2Captain = data.match?.team2Captain || null
     const firstServeTeam = data.match?.firstServe || 'team1'
-    const team1FirstServe = data.match?.team1FirstServe || null
-    const team2FirstServe = data.match?.team2FirstServe || null
+    // Each team's first server in the set: a line-up of the set, else the
+    // match's (beachLineup_beach teamFirstServer, the scorer's rule)
+    const liveSetIndex = data.currentSet?.index || 1
+    const team1FirstServe = teamFirstServer(data.match, data.events, liveSetIndex, 'team1')
+    const team2FirstServe = teamFirstServer(data.match, data.events, liveSetIndex, 'team2')
 
     // PRIORITY 1: Use raw liveState lineup_a/lineup_b directly (rich format with isCaptain, sanctions)
     // The liveState is the most accurate source, written by the Scoreboard in real-time
@@ -1426,8 +1429,15 @@ export default function Referee({ matchId, onExit, isMasterMode }) {
       const latestTeam1Lineup = team1LineupEvents[team1LineupEvents.length - 1]
       const latestTeam2Lineup = team2LineupEvents[team2LineupEvents.length - 1]
 
-      let team1LineupData = latestTeam1Lineup?.payload?.lineup
-      let team2LineupData = latestTeam2Lineup?.payload?.lineup
+      // A service order line-up (beachLineup_beach): the players by the
+      // set's service order, under the set's keys of now (as the scorer's
+      // live state builds them), not the keys stored when it was added
+      const setServesFirst = setFirstServer(data.match || {}, currentSetIndex)
+      const ordered = (event, teamKey, players, captain, firstServe) => (isServiceOrderLineup(event) && players?.length > 0
+        ? buildFallbackLineup(players, servingTeam, teamKey, serverNumber, captain, setServesFirst, firstServe)
+        : null)
+      let team1LineupData = ordered(latestTeam1Lineup, 'team1', data.team1Players, team1Captain, team1FirstServe) || latestTeam1Lineup?.payload?.lineup
+      let team2LineupData = ordered(latestTeam2Lineup, 'team2', data.team2Players, team2Captain, team2FirstServe) || latestTeam2Lineup?.payload?.lineup
 
       const isRichFormat = latestTeam1Lineup?.payload?.isRichFormat ||
         latestTeam2Lineup?.payload?.isRichFormat ||

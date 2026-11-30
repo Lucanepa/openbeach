@@ -238,3 +238,50 @@ describe('Referee_beach: a plain-number line-up', () => {
     expect(balls[0].closest('[data-player-disc]').textContent).toContain('12')
   })
 })
+
+// A line-up of the set that names its first server (Manual changes › Add
+// event › Lineup, the Current set's "Server" switch; owner 2026-11-30) is the
+// team's service order: from the match's events (no live state yet) the
+// referee shows it under the set's keys of now, as the scorer's live state
+// does, not the keys stored when it was added ("Switch serve" since: team 2
+// serves first, so team 1 is II / IV). An older line-up shows as stored.
+describe('Referee_beach: a line-up of the set from the events', () => {
+  beforeEach(() => { relay.subscriber = null })
+
+  // the place in the serve order a team 1 player's disc has
+  const disc = (number) => [...document.querySelectorAll('[data-player-disc]')]
+    .find(el => el.textContent.includes(number) && ['I', 'II', 'III', 'IV'].includes(el.dataset.playerDisc) &&
+      el.closest('[data-player-stack="left"]'))?.dataset.playerDisc
+  const send = async (team1Payload) => {
+    render(<Referee matchId="match_seed" onExit={() => {}} isMasterMode={false} />)
+    await waitFor(() => expect(relay.subscriber).toBeTypeOf('function'))
+    await act(async () => {
+      relay.subscriber({
+        ...bundle('team1'),
+        match: { id: 'match_seed', status: 'live', coinTossTeamA: 'team1', firstServe: 'team2', team1FirstServe: 7, team2FirstServe: 3 },
+        liveState: null,
+        sets: [{ index: 1, team1Points: 3, team2Points: 2, finished: false, servingTeam: 'team1', serverNumber: 12 }],
+        events: [{ type: 'lineup', setIndex: 1, seq: 1, payload: team1Payload }]
+      })
+    })
+    await settle()
+    await waitFor(() => expect(document.querySelectorAll('[data-player-disc]').length).toBe(4))
+  }
+
+  it('the service order line-up: player 1 at II (team 2 serves first now), the ball at the server', async () => {
+    await send({ team: 'team1', lineup: { I: 12, III: 7 }, isInitial: true, firstServer: 12 })
+    expect(disc('12')).toBe('II')
+    expect(disc('7')).toBe('IV')
+    expect(block('left').querySelector('[data-serve-number]').textContent).toBe('12')
+    expect(block('left').querySelector('[data-serve-order]').textContent).toBe('II')
+    const balls = document.querySelectorAll('img[alt="Ball"]')
+    expect(balls.length).toBe(1)
+    expect(balls[0].closest('[data-player-disc]').textContent).toContain('12')
+  })
+
+  it('an older line-up (no first server) as stored, as before', async () => {
+    await send({ team: 'team1', lineup: { I: 12, III: 7 }, isInitial: true })
+    expect(disc('12')).toBe('I')
+    expect(disc('7')).toBe('III')
+  })
+})

@@ -2,7 +2,7 @@ import Dexie from 'dexie'
 import { leftTeamInSet } from './courtSides_beach'
 import { labelsInDesignation, setFirstServer } from './coinToss_beach'
 import { effectiveTeamColour } from './teamColours_beach'
-import { lineupHasPlayers } from './beachLineup_beach'
+import { lineupHasPlayers, isServiceOrderLineup, teamFirstServer } from './beachLineup_beach'
 
 /**
  * The full match state at this moment, read fresh from IndexedDB: what the
@@ -112,6 +112,13 @@ export async function captureFullStateSnapshot(db, matchId, { uptoSeq = null } =
 
       // Get the most recent event with lineup data
       const lastEvent = eventsWithLineup[eventsWithLineup.length - 1]
+      // A service order line-up (beachLineup_beach): the team's players by
+      // the set's service order, under the set's keys of now (buildBasicLineup
+      // below reads the same rule), not the keys stored when it was added
+      if (isServiceOrderLineup(lastEvent)) {
+        const playersDb = teamKey === 'team1' ? team1PlayersDb : team2PlayersDb
+        return buildBasicLineup(playersDb, teamKey) || lastEvent.payload.lineup || null
+      }
       // Prefer newLineup over lineup
       return lastEvent.payload?.newLineup || lastEvent.payload?.lineup || null
     }
@@ -128,9 +135,6 @@ export async function captureFullStateSnapshot(db, matchId, { uptoSeq = null } =
       return initialLineup?.payload?.lineup || null
     }
 
-    let rawLineupA = getLineupForTeam(teamAKey)
-    let rawLineupB = getLineupForTeam(teamBKey)
-
     // Beach volleyball fallback: build lineup from team players when no lineup events exist
     // First-serving team in this set: positions I (first server) and III (second server)
     // Second-serving team: positions II (first server) and IV (second server)
@@ -143,7 +147,9 @@ export async function captureFullStateSnapshot(db, matchId, { uptoSeq = null } =
       const thisTeamServesFirst = teamKey === lineupFirstServe
       const pos1 = thisTeamServesFirst ? 'I' : 'II'
       const pos2 = thisTeamServesFirst ? 'III' : 'IV'
-      const firstServeNum = teamKey === 'team1' ? match.team1FirstServe : match.team2FirstServe
+      // the team's first server in the set: its line-up of the set, else
+      // the match's (beachLineup_beach teamFirstServer)
+      const firstServeNum = teamFirstServer(match, allEvents, currentSet.index, teamKey)
       const sorted = [...playersDb].sort((a, b) => (a.number || 0) - (b.number || 0))
       let firstServer, secondServer
       if (firstServeNum) {
@@ -160,6 +166,8 @@ export async function captureFullStateSnapshot(db, matchId, { uptoSeq = null } =
     }
     const teamAPlayersDb = teamAKey === 'team1' ? team1PlayersDb : team2PlayersDb
     const teamBPlayersDb = teamAKey === 'team1' ? team2PlayersDb : team1PlayersDb
+    let rawLineupA = getLineupForTeam(teamAKey)
+    let rawLineupB = getLineupForTeam(teamBKey)
     if (!rawLineupA && teamAPlayersDb?.length > 0) rawLineupA = buildBasicLineup(teamAPlayersDb, teamAKey)
     if (!rawLineupB && teamBPlayersDb?.length > 0) rawLineupB = buildBasicLineup(teamBPlayersDb, teamBKey)
 
@@ -216,10 +224,9 @@ export async function captureFullStateSnapshot(db, matchId, { uptoSeq = null } =
     // Odd = first server, Even = second server
     const isFirstServer = serviceChangeCount % 2 === 1
 
-    // Get the first server number for the serving team (set at coin toss)
-    const servingTeamFirstServe = servingTeam === 'team1'
-      ? match.team1FirstServe
-      : match.team2FirstServe
+    // The serving team's first server in the set: its line-up of the set,
+    // else the coin toss's / interval's (beachLineup_beach teamFirstServer)
+    const servingTeamFirstServe = teamFirstServer(match, allEvents, currentSet.index, servingTeam)
     // Get the other player on the serving team
     const servingTeamPlayers = servingTeam === 'team1' ? team1PlayersDb : team2PlayersDb
     const otherPlayer = servingTeamPlayers.find(p => String(p.number) !== String(servingTeamFirstServe))

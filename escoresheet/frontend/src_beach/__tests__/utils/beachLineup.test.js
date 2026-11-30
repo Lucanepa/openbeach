@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { beachLineupKeys, buildBeachLineup, serviceOrderKeys, lineupServiceOrder, lineupHasPlayers, serviceOrderText } from '../../utils_beach/beachLineup_beach'
+import { beachLineupKeys, buildBeachLineup, serviceOrderKeys, lineupServiceOrder, lineupHasPlayers, serviceOrderText, isServiceOrderLineup, latestServiceOrderLineup, lineupFirstServer, teamFirstServer, serviceOrderLineupPayload, serviceOrderLineup } from '../../utils_beach/beachLineup_beach'
 
 // A beach line-up (rule 7.6): two players in service order, under the set's
 // service order keys as every beach line-up in the app stores them.
@@ -40,5 +40,72 @@ describe('beachLineup_beach', () => {
   it('the service order as text: "1 #7, 2 #4"', () => {
     expect(serviceOrderText({ I: 7, III: 4 })).toBe('1 #7, 2 #4')
     expect(serviceOrderText({ II: { number: 2 } })).toBe('1 #2')
+  })
+})
+
+// The service order of a set (owner, 2026-11-30): a line-up event that names
+// its first server (Add event › Lineup, the Current set's "Server" switch)
+// is its team's order for that set; else the match's (coin toss, interval,
+// set 3 toss). Older line-up events never drove the serve and still don't.
+describe('beachLineup_beach: the service order of a set (teamFirstServer)', () => {
+  const match = { firstServe: 'team1', coinTossTeamA: 'team1', team1FirstServe: 7, team2FirstServe: 2 }
+  const ordered = (seq, team, firstServer, setIndex = 1, extra = {}) => ({
+    type: 'lineup', seq, setIndex, payload: { team, lineup: {}, isInitial: true, firstServer, ...extra }
+  })
+
+  it('without a line-up of the set: the match\'s first server', () => {
+    expect(teamFirstServer(match, [], 1, 'team1')).toBe(7)
+    expect(teamFirstServer(match, undefined, 2, 'team2')).toBe(2)
+    expect(teamFirstServer({}, [], 1, 'team1')).toBeNull()
+    expect(teamFirstServer(match, [], 1, 'team3')).toBeNull()
+  })
+
+  it('the set\'s latest line-up with a first server wins, for its team and its set only', () => {
+    const events = [ordered(3, 'team1', 4), ordered(5, 'team1', 7), ordered(9, 'team1', 4), ordered(6, 'team2', 1, 2)]
+    expect(teamFirstServer(match, events, 1, 'team1')).toBe(4)
+    expect(latestServiceOrderLineup(events, 1, 'team1').seq).toBe(9)
+    // another team, another set
+    expect(teamFirstServer(match, events, 1, 'team2')).toBe(2)
+    expect(teamFirstServer(match, events, 2, 'team1')).toBe(7)
+    expect(teamFirstServer(match, events, 2, 'team2')).toBe(1)
+    expect(lineupFirstServer(events, 3, 'team1')).toBeNull()
+    // an undo or a delete takes the event away: the order before it is back
+    expect(teamFirstServer(match, events.filter(e => e.seq !== 9), 1, 'team1')).toBe(7)
+    expect(teamFirstServer(match, events.filter(e => e.payload.team !== 'team1'), 1, 'team1')).toBe(7)
+  })
+
+  it('older line-up events do not drive the serve (they never did)', () => {
+    const older = [
+      // "Add event › Lineup" before this rule: players, no first server
+      { type: 'lineup', seq: 3, setIndex: 1, payload: { team: 'team1', lineup: { I: 4, III: 7 }, isInitial: true } },
+      // the earlier six empty places
+      { type: 'lineup', seq: 4, setIndex: 1, payload: { team: 'team1', lineup: { I: null, II: null, III: null, IV: null, V: null, VI: null }, isInitial: true } },
+      // what a restore builds from the cloud rows / the relay from the live state
+      { type: 'lineup', seq: 0.5, setIndex: 1, payload: { team: 'team1', lineup: { I: 4, III: 7 }, isInitial: true } },
+      { type: 'lineup', seq: 1, setIndex: 1, payload: { team: 'team1', lineup: { I: { number: 4, isServing: true } }, isRichFormat: true } },
+      // not a line-up
+      { type: 'point', seq: 6, setIndex: 1, payload: { team: 'team1', firstServer: 4 } }
+    ]
+    expect(older.some(isServiceOrderLineup)).toBe(false)
+    expect(teamFirstServer(match, older, 1, 'team1')).toBe(7)
+    expect(isServiceOrderLineup(ordered(1, 'team1', 4))).toBe(true)
+    expect(isServiceOrderLineup(ordered(1, 'team1', ''))).toBe(false)
+    expect(isServiceOrderLineup(ordered(1, null, 4))).toBe(false)
+  })
+
+  it('the payload: player 1 and 2 under the set\'s keys, with its first server', () => {
+    expect(serviceOrderLineupPayload('team1', 4, 7, true)).toEqual({ team: 'team1', lineup: { I: 4, III: 7 }, isInitial: true, firstServer: 4 })
+    expect(serviceOrderLineupPayload('team2', 1, 2, false)).toEqual({ team: 'team2', lineup: { II: 1, IV: 2 }, isInitial: true, firstServer: 1 })
+  })
+
+  it('the line-up shown: by the set\'s order and the set\'s keys of now ("Switch serve" since)', () => {
+    const players = [{ number: 7 }, { number: 4 }]
+    const events = [ordered(3, 'team1', 4)]
+    expect(serviceOrderLineup(match, events, 1, 'team1', players)).toEqual({ I: 4, III: 7 })
+    // team 2 serves first now: team 1's players at II / IV, still #4 first
+    expect(serviceOrderLineup({ ...match, firstServe: 'team2' }, events, 1, 'team1', players)).toEqual({ II: 4, IV: 7 })
+    // without a line-up: the match's order
+    expect(serviceOrderLineup(match, [], 1, 'team1', players)).toEqual({ I: 7, III: 4 })
+    expect(serviceOrderLineup(match, events, 1, 'team1', [])).toBeNull()
   })
 })
