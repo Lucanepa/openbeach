@@ -53,7 +53,7 @@ import { TTO_TOTAL, courtChangeEvery, hasTechnicalTimeout, nextCourtEvents } fro
 import PhoneScoreboard from './scoreboard/PhoneScoreboard_beach.jsx'
 import IntervalChoice, { ServeOrder } from './scoreboard/IntervalChoice_beach.jsx'
 import { intervalChooser, intervalChoiceKey as intervalChoiceKeyOf, cleanIntervalChoices, serviceOrderOf, playerShortName } from '../utils_beach/intervalChoice_beach'
-import { buildBeachLineup, serviceOrderText } from '../utils_beach/beachLineup_beach'
+import { serviceOrderText, teamFirstServer, serviceOrderLineupPayload, serviceOrderLineup, isServiceOrderLineup, latestServiceOrderLineup } from '../utils_beach/beachLineup_beach'
 import { PHONE_RECENT_MAX_LINES, detectDisplayMode, dialogsCentred, isPhoneScreen, normaliseDisplayMode, phoneHeldSideways, phoneLayoutActive, readStoredDisplayMode, recentActions } from './scoreboard/phoneLayout_beach'
 import { defaultSetStartTime, scheduledClock, withActualStartTimeRemark, actualStartTimeLine, startScheduleOf, typedStartNear } from '../utils_beach/setStartTime_beach'
 import { withoutAutoRemarks, errorText as correctionErrorText, pointsToWin as setPointsToWin } from '../utils_beach/corrections_beach'
@@ -2487,9 +2487,10 @@ const [betweenSetsCountdown, setBetweenSetsCountdown] = useState(null) // { coun
     // Check if this team serves first this set
     const thisTeamServesFirst = teamKeyAsTeamNum === currentSetFirstServe
 
-    // Get first serve player number for this team
-    const firstServeField = teamKey === 'team1' ? 'team1FirstServe' : 'team2FirstServe'
-    const firstServeNumber = data?.match?.[firstServeField]
+    // This team's first server in the set: its line-up of the set, else
+    // the coin toss's / interval's (beachLineup_beach teamFirstServer, the
+    // one rule the snapshot, the cloud rows and the scoresheet read too)
+    const firstServeNumber = teamFirstServer(data?.match, data?.events, setIndex, teamKey)
 
     // Determine positions based on service order
     // Team that serves first: positions I and III
@@ -2528,7 +2529,7 @@ const [betweenSetsCountdown, setBetweenSetsCountdown] = useState(null) // { coun
         isCourtCaptain: false
       }
     })
-  }, [data?.team1Players, data?.team2Players, data?.match, data?.set, teamAKey])
+  }, [data?.team1Players, data?.team2Players, data?.match, data?.set, data?.events, teamAKey])
 
   const getCurrentLineup = useCallback(
     teamKey => {
@@ -3095,13 +3096,15 @@ const [betweenSetsCountdown, setBetweenSetsCountdown] = useState(null) // { coun
             if (lineupEvents.length === 0) return null
 
             const lastLineupEvent = lineupEvents[lineupEvents.length - 1]
-            const rawLineup = lastLineupEvent.payload?.lineup || {}
-
-            // Get initial lineup (first lineup event)
-            const initialLineup = lineupEvents[0]?.payload?.lineup || {}
 
             // Get players for this team
             const teamPlayers = teamKey === 'team1' ? data.team1Players : data.team2Players
+
+            // A service order line-up: the team's players by the set's
+            // service order (beachLineup_beach), under the set's keys of now
+            const rawLineup = (isServiceOrderLineup(lastLineupEvent)
+              ? serviceOrderLineup(match, allEventsForSync, setIndex, teamKey, teamPlayers)
+              : null) || lastLineupEvent.payload?.lineup || {}
 
             // Get captain info
             const captainNum = teamKey === 'team1' ? match?.team1Captain : match?.team2Captain
@@ -3122,8 +3125,10 @@ const [betweenSetsCountdown, setBetweenSetsCountdown] = useState(null) // { coun
                 number: Number(playerNum) || playerNum
               }
 
-              // Add serving info for position I or II (beach volleyball first servers)
-              if ((position === 'I' || position === 'II') && isServingTeam) {
+              // The serving team's server (serve_player below: the second
+              // server on its second turn); without a number, its first
+              // server (position I or II) as before
+              if (isServingTeam && (serverNumber != null ? playerNumStr === String(serverNumber) : (position === 'I' || position === 'II'))) {
                 positionData.isServing = true
               }
 
@@ -3197,8 +3202,9 @@ const [betweenSetsCountdown, setBetweenSetsCountdown] = useState(null) // { coun
             }
           }
           const isFirstServerSync = serviceChangeCountSync % 2 === 1
-          // Get player numbers from match data
-          const syncFirstServeNum = servingTeam === 'team1' ? match?.team1FirstServe : match?.team2FirstServe
+          // The serving team's first server in the set (its line-up of the
+          // set, else the match's: beachLineup_beach teamFirstServer)
+          const syncFirstServeNum = teamFirstServer(match, allEventsForSync, setIndex, servingTeam)
           const syncTeamId = servingTeam === 'team1' ? (match?.team1Id || match?.team1TeamId) : (match?.team2Id || match?.team2TeamId)
           const syncPlayers = syncTeamId ? await db.players.where('teamId').equals(syncTeamId).toArray() : []
           const syncOtherPlayer = syncPlayers.find(p => String(p.number) !== String(syncFirstServeNum))
@@ -3302,6 +3308,29 @@ const [betweenSetsCountdown, setBetweenSetsCountdown] = useState(null) // { coun
   useEffect(() => {
     logEventRef.current = logEvent
   }, [logEvent])
+
+  // A team's service order for set `setIndex` as a line-up event (Manual
+  // changes › Add event › Lineup, the Current set's "Server" switch): player
+  // 1 (`firstNumber`) serves first, the team's other player second. The event
+  // is the set's service order (beachLineup_beach teamFirstServer): the ball,
+  // the server, the referee's I / III, the live state and the scoresheet
+  // follow it, and an undo or a delete of it takes it back. Points already
+  // played stay; the set is served by the new order from now on, as the
+  // switch always did (a correction of the recorded order, rule 7.7.2).
+  // Through logEvent: its snapshot, its cloud row, the live state at once.
+  // Returns the event's seq, null when nothing was logged.
+  const logServiceOrderLineup = useCallback(async (teamKey, firstNumber, setIndex) => {
+    const roster = [...((teamKey === 'team1' ? data?.team1Players : data?.team2Players) || [])]
+      .filter(p => p && p.number !== undefined && p.number !== null && p.number !== '')
+      .sort((a, b) => Number(a.number) - Number(b.number))
+    const first = roster.find(p => String(p.number) === String(firstNumber))
+    if (!first || setIndex == null) return null
+    const second = roster.find(p => p !== first)
+    const payload = serviceOrderLineupPayload(teamKey, first.number, second?.number, setFirstServer(data?.match || {}, setIndex) === teamKey)
+    // ONE action: the event, its snapshot and its cloud job are written
+    // together or not at all (a failure leaves no line-up that serves)
+    return runAction(null, () => logEvent('lineup', payload, { setIndexOverride: setIndex }))
+  }, [data?.team1Players, data?.team2Players, data?.match, logEvent, runAction])
 
   const checkSetEnd = useCallback(async (set, team1Points, team2Points) => {
     // Don't show modal if it's already open
@@ -3430,10 +3459,9 @@ const [betweenSetsCountdown, setBetweenSetsCountdown] = useState(null) // { coun
       return null
     }
 
-    // Get first serve player for this team
-    const firstServeField = teamKey === 'team1' ? 'team1FirstServe' : 'team2FirstServe'
-    const firstServeNumber = data.match[firstServeField]
-    
+    // (the team's players are in their order for the set: teamLineup comes
+    // from buildOnCourt, which reads the set's service order)
+
     // Normalize team keys for comparison
     const normalizeTeamKey = (key) => {
       if (key === 'team1') return 'team1'
@@ -5122,17 +5150,26 @@ const [betweenSetsCountdown, setBetweenSetsCountdown] = useState(null) // { coun
     if (players.length < 2) return
 
     const playerNumbers = players.map(p => p.number).sort((a, b) => a - b)
-    const currentServer = data.match[field]
+    // The order the set has now: a line-up of the set, else the match's
+    const currentServer = data?.set?.index == null
+      ? data.match[field]
+      : teamFirstServer(data.match, data.events, data.set.index, teamKey)
     // Find the other player, or if current not set, toggle between first two
     const otherNumber = playerNumbers.find(n => String(n) !== String(currentServer)) ?? playerNumbers[1]
 
     console.log('[BetweenSets] Switch service order:', { teamKey, field, currentServer, playerNumbers, otherNumber })
+    // The set already has a line-up for this team (Manual changes in the
+    // interval): it is the set's order, so the change is a line-up too
+    if (data?.set?.index != null && latestServiceOrderLineup(data.events, data.set.index, teamKey)) {
+      await logServiceOrderLineup(teamKey, otherNumber, data.set.index)
+      return
+    }
     if (data?.set?.index == null) {
       await db.matches.update(matchId, { [field]: otherNumber })
       return
     }
     await intervalTap(data.set.index, () => db.matches.update(matchId, { [field]: otherNumber }))
-  }, [data?.match, data?.set?.index, data?.team1Players, data?.team2Players, matchId, intervalTap])
+  }, [data?.match, data?.set?.index, data?.events, data?.team1Players, data?.team2Players, matchId, intervalTap, logServiceOrderLineup])
 
   // Confirm between-sets setup and allow play to begin
   const confirmBetweenSetsSetup = useCallback(async () => {
@@ -8069,7 +8106,7 @@ const [betweenSetsCountdown, setBetweenSetsCountdown] = useState(null) // { coun
     const serviceOrder = (teamKey) => {
       const players = (teamKey === 'team1' ? data?.team1Players : data?.team2Players) || []
       const numbers = players.map(p => p.number).sort((a, b) => a - b)
-      const raw = teamKey === 'team1' ? data?.match?.team1FirstServe : data?.match?.team2FirstServe
+      const raw = teamFirstServer(data?.match, data?.events, setIndex, teamKey)
       const first = raw ?? numbers[0]
       const second = numbers.find(n => String(n) !== String(first)) ?? numbers[1]
       return { firstServer: first ?? null, secondServer: second ?? null, serveOrderPlayers: players, firstServe: raw ?? null }
@@ -9737,7 +9774,7 @@ const [betweenSetsCountdown, setBetweenSetsCountdown] = useState(null) // { coun
                                       <ServeOrder
                                         teamName={name}
                                         players={teamKey === 'team1' ? data?.team1Players : data?.team2Players}
-                                        firstServe={teamKey === 'team1' ? data?.match?.team1FirstServe : data?.match?.team2FirstServe}
+                                        firstServe={teamFirstServer(data?.match, data?.events, data?.set?.index, teamKey)}
                                         onChange={() => handleBetweenSetsSwitchServiceOrder(teamKey)}
                                         textColor={textColor}
                                       />
@@ -12655,86 +12692,54 @@ const [betweenSetsCountdown, setBetweenSetsCountdown] = useState(null) // { coun
                             {t('scoreboard.manual.firstServerHint')}
                           </div>
                           <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-                            {/* Team 1 - Switch Server */}
-                            <button
-                              className="secondary"
-                              onClick={async () => {
-                                const team1Players = data?.teams?.find(t => t.id === data?.match?.team1Id)?.players || []
-                                const currentFirstServe = data?.match?.team1FirstServe
-                                const playerNumbers = team1Players.map(p => p.number).sort((a, b) => a - b)
-
-                                if (playerNumbers.length >= 2) {
-                                  // Toggle to the other player
-                                  const newFirstServe = String(currentFirstServe) === String(playerNumbers[0])
-                                    ? playerNumbers[1]
-                                    : playerNumbers[0]
-
-                                  await db.matches.update(matchId, { team1FirstServe: newFirstServe })
-
-                                  if (data.match?.seed_key && !data.match.test) {
-                                    db.sync_queue.add({
-                                      resource: 'match',
-                                      action: 'update',
-                                      payload: { id: data.match.seed_key, team1FirstServe: newFirstServe },
-                                      ts: new Date().toISOString(),
-                                      status: 'queued'
-                                    })
-                                  }
-
-                                  logManualChange('Teams Setup', 'Team 1 Server', `Player ${currentFirstServe}`, `Player ${newFirstServe}`, 'Switched first serving player for Team 1')
-                                  syncLiveStateToSupabase('manual_server_change', 'team1', { oldServer: currentFirstServe, newServer: newFirstServe })
-                                }
-                              }}
-                              style={{
-                                flex: 1,
-                                padding: '10px 16px',
-                                fontSize: '12px',
-                                borderRadius: '8px',
-                                fontWeight: 600
-                              }}
-                            >
-                              <RefreshCw /> {data?.team1Team?.shortName || data?.team1Team?.name || 'team1'} Server: #{data?.match?.team1FirstServe || '?'}
-                            </button>
-                            {/* Team 2 - Switch Server */}
-                            <button
-                              className="secondary"
-                              onClick={async () => {
-                                const team2Players = data?.teams?.find(t => t.id === data?.match?.team2Id)?.players || []
-                                const currentFirstServe = data?.match?.team2FirstServe
-                                const playerNumbers = team2Players.map(p => p.number).sort((a, b) => a - b)
-
-                                if (playerNumbers.length >= 2) {
-                                  // Toggle to the other player
-                                  const newFirstServe = String(currentFirstServe) === String(playerNumbers[0])
-                                    ? playerNumbers[1]
-                                    : playerNumbers[0]
-
-                                  await db.matches.update(matchId, { team2FirstServe: newFirstServe })
-
-                                  if (data.match?.seed_key && !data.match.test) {
-                                    db.sync_queue.add({
-                                      resource: 'match',
-                                      action: 'update',
-                                      payload: { id: data.match.seed_key, team2FirstServe: newFirstServe },
-                                      ts: new Date().toISOString(),
-                                      status: 'queued'
-                                    })
-                                  }
-
-                                  logManualChange('Teams Setup', 'Team 2 Server', `Player ${currentFirstServe}`, `Player ${newFirstServe}`, 'Switched first serving player for Team 2')
-                                  syncLiveStateToSupabase('manual_server_change', 'team2', { oldServer: currentFirstServe, newServer: newFirstServe })
-                                }
-                              }}
-                              style={{
-                                flex: 1,
-                                padding: '10px 16px',
-                                fontSize: '12px',
-                                borderRadius: '8px',
-                                fontWeight: 600
-                              }}
-                            >
-                              <RefreshCw /> {data?.team2Team?.shortName || data?.team2Team?.name || 'team2'} Server: #{data?.match?.team2FirstServe || '?'}
-                            </button>
+                            {/* Each team's first server in this set: the set's
+                                line-up, else the coin toss's (teamFirstServer).
+                                The switch logs a line-up of the set with the
+                                other player first (logServiceOrderLineup): the
+                                ball, the referee, the scoresheet follow it and
+                                Undo takes it back. It read the players from
+                                data.teams, which the screen does not have, and
+                                did nothing. */}
+                            {['team1', 'team2'].map(teamKey => {
+                              const teamLabel = teamKey === 'team1' ? 'Team 1' : 'Team 2'
+                              const team = teamKey === 'team1' ? data?.team1Team : data?.team2Team
+                              const currentFirstServe = teamFirstServer(data?.match, data?.events, currentSetIndex, teamKey)
+                              return (
+                                <button
+                                  key={teamKey}
+                                  className="secondary"
+                                  onClick={async () => {
+                                    const players = (teamKey === 'team1' ? data?.team1Players : data?.team2Players) || []
+                                    const playerNumbers = players.map(p => p.number).sort((a, b) => a - b)
+                                    if (playerNumbers.length < 2) return
+                                    // Toggle to the other player
+                                    const newFirstServe = String(currentFirstServe) === String(playerNumbers[0])
+                                      ? playerNumbers[1]
+                                      : playerNumbers[0]
+                                    let logged = null
+                                    try {
+                                      logged = await logServiceOrderLineup(teamKey, newFirstServe, data?.set?.index ?? null)
+                                    } catch (error) {
+                                      console.error('[Manual] Server switch not saved:', error)
+                                    }
+                                    if (logged == null) {
+                                      showAlert(t('common.error'), 'error')
+                                      return
+                                    }
+                                    logManualChange('Teams Setup', `${teamLabel} Server`, `Player ${currentFirstServe}`, `Player ${newFirstServe}`, `Switched first serving player for ${teamLabel}`)
+                                  }}
+                                  style={{
+                                    flex: 1,
+                                    padding: '10px 16px',
+                                    fontSize: '12px',
+                                    borderRadius: '8px',
+                                    fontWeight: 600
+                                  }}
+                                >
+                                  <RefreshCw /> {team?.shortName || team?.name || teamKey} Server: #{currentFirstServe || '?'}
+                                </button>
+                              )
+                            })}
                           </div>
                         </div>
 
@@ -13663,13 +13668,19 @@ const [betweenSetsCountdown, setBetweenSetsCountdown] = useState(null) // { coun
                     const newType = manualNewEvent.type
                     const newTeam = manualNewEvent.team
                     // Line-up (beach, rule 7.6): the team's two players in
-                    // their service order, player 1 serves first. Player 1
-                    // defaults to the team's first server of the coin toss.
+                    // their service order, player 1 serves first. It is the
+                    // team's service order for the set (teamFirstServer), so
+                    // only for the set being played (or the next one, in the
+                    // interval): a finished set's order is what was served.
+                    // Player 1 defaults to the team's first server now.
+                    const liveSetIndex = data?.set?.index ?? null
+                    const setsSorted = [...(data?.sets || [])].sort((a, b) => a.index - b.index)
+                    const setChoices = newType === 'lineup' ? setsSorted.filter(set => set.index === liveSetIndex) : setsSorted
                     const roster = [...((newTeam === 'team1' ? data?.team1Players : data?.team2Players) || [])]
                       .filter(p => p && p.number !== undefined && p.number !== null && p.number !== '')
                       .sort((a, b) => Number(a.number) - Number(b.number))
                       .slice(0, 2)
-                    const teamFirstServe = newTeam === 'team1' ? data?.match?.team1FirstServe : data?.match?.team2FirstServe
+                    const teamFirstServe = liveSetIndex == null ? null : teamFirstServer(data?.match, data?.events, liveSetIndex, newTeam)
                     const { first, second } = serviceOrderOf(roster, manualNewEvent.firstServer !== '' ? manualNewEvent.firstServer : teamFirstServe)
                     const who = (p) => (p ? `#${p.number}${p.name ? ` ${p.name}` : ''}` : '–')
                     return (
@@ -13708,8 +13719,8 @@ const [betweenSetsCountdown, setBetweenSetsCountdown] = useState(null) // { coun
                           </div>
                           <div style={rowStyle}>
                             <label htmlFor="newEventSet" style={labelStyle}>{t('scoreboard.manual.set')}</label>
-                            <Select id="newEventSet" style={fieldStyle}>
-                              {data?.sets?.sort((a, b) => a.index - b.index).map(set => (
+                            <Select id="newEventSet" key={newType === 'lineup' ? 'lineup' : 'all'} style={fieldStyle}>
+                              {setChoices.map(set => (
                                 <option key={set.id} value={set.index}>{t('scoreboard.manual.setN', { n: set.index })}</option>
                               ))}
                             </Select>
@@ -13769,16 +13780,20 @@ const [betweenSetsCountdown, setBetweenSetsCountdown] = useState(null) // { coun
                               }
 
                               if (eventType === 'lineup') {
-                                // Player 1 and player 2 under the set's service
-                                // order keys (I / III serving first, else II / IV),
-                                // as every beach line-up in the app. Through
-                                // logEvent, as a scored event: its state snapshot,
-                                // its cloud row and the live state / referee
-                                // get the line-up (a raw insert reached none)
-                                const lineup = buildBeachLineup(first?.number, second?.number, setFirstServer(data?.match || {}, setIndex) === team)
+                                // The team's service order for the set being
+                                // played (logServiceOrderLineup): player 1 and
+                                // player 2 under the set's keys (I / III serving
+                                // first, else II / IV) with `firstServer`, through
+                                // logEvent (its snapshot, its cloud row, the live
+                                // state / referee at once). The scoring screen,
+                                // the referee and the scoresheet serve by it.
+                                if (liveSetIndex == null || setIndex !== liveSetIndex) {
+                                  showAlert(t('scoreboard.manual.fillAll'), 'warning')
+                                  return
+                                }
                                 let logged = null
                                 try {
-                                  logged = await logEvent('lineup', { team, lineup, isInitial: true }, { setIndexOverride: setIndex })
+                                  logged = await logServiceOrderLineup(team, first?.number, liveSetIndex)
                                 } catch (error) {
                                   console.error('[Manual] Line-up not added:', error)
                                 }
@@ -13786,7 +13801,7 @@ const [betweenSetsCountdown, setBetweenSetsCountdown] = useState(null) // { coun
                                   showAlert(t('common.error'), 'error')
                                   return
                                 }
-                                showAlert(t('scoreboard.manual.lineupAdded', { order: serviceOrderText(lineup) }), 'success')
+                                showAlert(t('scoreboard.manual.lineupAdded', { order: serviceOrderText({ 1: first?.number, 2: second?.number }) }), 'success')
                                 return
                               }
 

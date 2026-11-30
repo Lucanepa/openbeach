@@ -14,6 +14,9 @@ const timeOf = (e) => (typeof e.ts === 'number' ? e.ts : new Date(e.ts).getTime(
  * 'in_play' when the set's last event (by seq; by time for events without
  * one) is a rally_start, else 'idle' (a point or a replay ended the rally,
  * the set has not had a rally yet, or something was recorded since).
+ * A line-up does not count: a service order correction made while the ball
+ * is in play (Manual changes, the Current set's "Server" switch) applies from
+ * the next serve and leaves the rally in play, so its point can be given.
  * @param {Array<{ type: string, setIndex?: number, seq?: number, ts?: string|number }>} events
  * @param {number} setIndex
  * @returns {'in_play'|'idle'}
@@ -23,6 +26,7 @@ export function rallyStatusOf(events, setIndex) {
   let last = null
   for (const e of events) {
     if (e.setIndex !== setIndex) continue
+    if (e.type === 'lineup') continue
     if (!last) { last = e; continue }
     const a = e.seq || 0
     const b = last.seq || 0

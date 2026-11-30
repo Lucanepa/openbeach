@@ -256,3 +256,75 @@ describe('captureFullStateSnapshot: line-ups added by hand', () => {
     expect(s).not.toHaveProperty('subsB')
   })
 })
+
+// The service order of a set (owner, 2026-11-30): a line-up that names its
+// first server (Add event › Lineup, the Current set's "Server" switch) is
+// the team's order for the set. The live state's server and line-ups (the
+// referee's I / III, the livescore, the LedBox) follow it; older line-ups
+// (no first server) keep the coin toss's serve, as before.
+describe('captureFullStateSnapshot: a line-up drives the serve', () => {
+  const ordered = (matchId, seq, team, firstServer, lineup) => db.events.add({
+    matchId, setIndex: 1, seq, type: 'lineup', payload: { team, lineup, isInitial: true, firstServer }
+  })
+
+  it('the serving team\'s player 1 serves, at I; player 2 at III', async () => {
+    const matchId = await seedMatch() // team1 serves first, its toss order #1 then #2
+    expect((await captureFullStateSnapshot(db, matchId)).serverNumber).toBe(1)
+    await ordered(matchId, 3, 'team1', 2, { I: 2, III: 1 })
+    const s = await captureFullStateSnapshot(db, matchId)
+    expect(s.servingTeam).toBe('team1')
+    expect(s.serverNumber).toBe(2)
+    expect(s.lineupA.I).toMatchObject({ number: 2, isServing: true })
+    expect(s.lineupA.III).toMatchObject({ number: 1, isServing: false })
+    // the receiving team's order: II / IV
+    await ordered(matchId, 4, 'team2', 1, { II: 1, IV: 2 })
+    const t = await captureFullStateSnapshot(db, matchId)
+    expect(t.lineupB.II.number).toBe(1)
+    expect(t.lineupB.IV.number).toBe(2)
+    // the line-up taken back (undo, delete): the coin toss's order again
+    await db.events.where({ matchId }).and(e => e.type === 'lineup' && e.payload.team === 'team1').delete()
+    const u = await captureFullStateSnapshot(db, matchId)
+    expect(u.serverNumber).toBe(1)
+    expect(u.lineupA.I).toMatchObject({ number: 1, isServing: true })
+  })
+
+  it('mid-set: the points stay, the server follows the new order from now on', async () => {
+    const matchId = await seedMatch() // 1:0 for team1, its first server (#1) served
+    const set = (await db.sets.where('matchId').equals(matchId).toArray())[0]
+    await db.events.bulkAdd([
+      { matchId, setIndex: 1, seq: 3, type: 'point', payload: { team: 'team2' } }, // side-out: team2's #2
+      { matchId, setIndex: 1, seq: 4, type: 'point', payload: { team: 'team1' } } // side-out: team1's 2nd turn
+    ])
+    await db.sets.update(set.id, { team1Points: 2, team2Points: 1 })
+    // team1's second service turn: its second server, #2 by the toss
+    expect((await captureFullStateSnapshot(db, matchId)).serverNumber).toBe(2)
+    await ordered(matchId, 5, 'team1', 2, { I: 2, III: 1 })
+    const s = await captureFullStateSnapshot(db, matchId)
+    // #2 is player 1 now: the second turn is #1's; the score is unchanged
+    expect(s.serverNumber).toBe(1)
+    expect([s.pointsA, s.pointsB]).toEqual([2, 1])
+    expect(s.lineupA.III).toMatchObject({ number: 1, isServing: true })
+  })
+
+  it('the keys follow the set\'s first server of now ("Switch serve" after the line-up)', async () => {
+    const matchId = await seedMatch()
+    await ordered(matchId, 3, 'team1', 2, { I: 2, III: 1 }) // added while team1 served first
+    await db.matches.update(matchId, { firstServe: 'team2' })
+    await db.events.where({ matchId }).and(e => e.type === 'point').delete()
+    const s = await captureFullStateSnapshot(db, matchId)
+    expect(s.servingTeam).toBe('team2')
+    expect(Object.keys(s.lineupA).sort()).toEqual(['II', 'IV'])
+    expect(s.lineupA.II.number).toBe(2)
+    expect(Object.keys(s.lineupB).sort()).toEqual(['I', 'III'])
+  })
+
+  it('an older line-up with players (no first server) keeps the coin toss\'s serve, as before', async () => {
+    const matchId = await seedMatch()
+    await db.events.add({ matchId, setIndex: 1, seq: 3, type: 'lineup', payload: { team: 'team1', lineup: { I: 2, III: 1 }, isInitial: true } })
+    const s = await captureFullStateSnapshot(db, matchId)
+    expect(s.serverNumber).toBe(1)
+    // shown as it was stored (unchanged)
+    expect(s.lineupA.I).toMatchObject({ number: 2, isServing: false })
+    expect(s.lineupA.III).toMatchObject({ number: 1, isServing: true })
+  })
+})
