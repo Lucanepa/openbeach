@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os'
 import { join, resolve, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { APP_PAGES, subdomains, hostFor, builtPageNames, missingFromBuild } from '../../../scripts/subdomain-pages.js'
+import { APP_PAGES, subdomains, hostFor, builtPageNames, missingFromBuild, htmlFor } from '../../../scripts/subdomain-pages.js'
 import { cloudRoleUrl } from '../../components_beach/connect/tabletLinks_beach.js'
 
 // beach.openvolley.app (the beachapp build, scripts/build-subdomains.js) had
@@ -99,5 +99,14 @@ describe('the cloud tablet links open the sites that exist', () => {
     expect(cloudRoleUrl('main', null)).toBe(`https://${hostFor('beachapp')}/`)
     expect(hostFor('beach-referee')).toBe('referee-beach.openvolley.app')
     expect(hostFor('beach-livescore')).toBe('livescore-beach.openvolley.app')
+  })
+})
+
+describe('canonical link (Search Console duplicates)', () => {
+  it('each site names its host root once; the scoreboard (no site) none', () => {
+    for (const [name, config] of Object.entries(subdomains)) {
+      const links = htmlFor(config).match(/<link rel="canonical"[^>]*>/g) || []
+      expect(links, name).toEqual(config.host ? [`<link rel="canonical" href="https://${config.host}/" />`] : [])
+    }
   })
 })
