@@ -213,5 +213,9 @@ function createScoresheetHtml(config) {
 
 /** A page's HTML as the build writes it (tests). */
 export function htmlFor(config) {
-  return config.customHtml ? createScoresheetHtml(config) : createIndexHtml(config)
+  const html = config.customHtml ? createScoresheetHtml(config) : createIndexHtml(config)
+  if (!config.host) return html
+  // Every ?query of a site answers this same page: one canonical (its root)
+  // keeps Google from listing them as duplicates.
+  return html.replace('</head>', `  <link rel="canonical" href="https://${config.host}/" />\n</head>`)
 }
