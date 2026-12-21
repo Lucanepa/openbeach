@@ -433,7 +433,7 @@ export default function HomeOptionsModal({
         </OptionSection>
 
         <p className="pt-2 text-center text-xs text-stone-500">
-          {t('common.support', 'Support:')} luca.canepa@gmail.com
+          {t('common.support', 'Support:')} support@openvolley.app
         </p>
       </KitModal>
 
