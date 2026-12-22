@@ -49,7 +49,7 @@ export default defineConfig({
     // policy <meta> governs only what comes after it.
     cspMeta({ enabled: isCapacitor }),
     // Colour theme (utils_beach/theme_beach.js): set <html data-theme> before
-    // the first paint, so a dark or e-ink page does not flash light while the
+    // the first paint, so a dark page does not flash light while the
     // bundle loads, and follow a change made in another tab. Not on the PDF
     // scoresheet page: it is the paper form. (theme-boot.js: the CSP allows
     // this inline script by its hash, csp.js)
