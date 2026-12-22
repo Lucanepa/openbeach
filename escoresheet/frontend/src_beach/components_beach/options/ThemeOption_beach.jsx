@@ -1,11 +1,11 @@
 import { useTranslation } from 'react-i18next'
-import { BookOpenText, Moon, Sun } from 'lucide-react'
+import { Moon, Sun } from 'lucide-react'
 import { SegmentedControl } from '../../ui/volleyui/SegmentedControl.jsx'
 import { OptionRow } from './optionRows_beach'
 import { setTheme, useTheme } from '../../utils_beach/theme_beach'
 
 /**
- * Options → Display: the colour theme (light, dark, e-ink). Applies at once
+ * Options → Display: the colour theme (light or dark). Applies at once
  * and to every OpenBeach page on this device. Kit markup: render it inside
  * `.ov-kit`.
  */
@@ -14,8 +14,7 @@ export default function ThemeOption() {
   const theme = useTheme()
   const themes = [
     { value: 'light', label: t('options.themeLight'), icon: Sun },
-    { value: 'dark', label: t('options.themeDark'), icon: Moon },
-    { value: 'eink', label: t('options.themeEink'), icon: BookOpenText }
+    { value: 'dark', label: t('options.themeDark'), icon: Moon }
   ]
   return (
     <OptionRow

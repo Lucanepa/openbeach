@@ -191,11 +191,9 @@ export const HEADER_SURFACE = '#ffffff'
 
 /**
  * Spread into the inline style of anything filled with a team colour (bands,
- * chips, discs; teamBoxStyle adds it itself). The colour themes in
- * tailwind_beach.css find it by this property: dark inverts it back, so a
- * white shirt stays white rather than turning black, and e-ink shows it in
- * plain greyscale, where the steep e-ink curve would sink the text written
- * on a mid-tone shirt.
+ * chips, discs; teamBoxStyle adds it itself). The dark theme in
+ * tailwind_beach.css finds it by this property and inverts it back, so a
+ * white shirt stays white rather than turning black.
  */
 export const TEAM_COLOUR_MARK = { '--ov-team': '1' }
 

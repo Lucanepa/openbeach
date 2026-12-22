@@ -42,7 +42,7 @@ import { apiFrom } from '../lib_beach/apiClient_beach'
 import { isBackendAvailable, isVenueMode } from '../utils_beach/backendConfig_beach'
 import { useSyncQueue } from '../hooks_beach/useSyncQueue_beach'
 import { useScaledLayout } from '../hooks_beach/useScaledLayout_beach'
-import { Bell, BookOpenText, ChevronDown, Download, Loader2, Maximize, Moon, RefreshCw, Sun, TriangleAlert, X } from 'lucide-react'
+import { Bell, ChevronDown, Download, Loader2, Maximize, Moon, RefreshCw, Sun, TriangleAlert, X } from 'lucide-react'
 import { cn } from '../ui/volleyui/cn.js'
 import { Card } from '../ui/volleyui/Card.jsx'
 import { Button } from '../ui/volleyui/Button.jsx'
@@ -2591,7 +2591,6 @@ export default function Referee({ matchId, onExit, isMasterMode }) {
           { header: t('options.theme') },
           { icon: <Sun size={14} aria-hidden="true" />, label: t('options.themeLight'), onClick: () => setTheme('light'), active: theme === 'light', keepOpen: true },
           { icon: <Moon size={14} aria-hidden="true" />, label: t('options.themeDark'), onClick: () => setTheme('dark'), active: theme === 'dark', keepOpen: true },
-          { icon: <BookOpenText size={14} aria-hidden="true" />, label: t('options.themeEink'), onClick: () => setTheme('eink'), active: theme === 'eink', keepOpen: true },
           { divider: true },
           // No connection choice: OpenBeach's referee always picks its
           // connection itself (CONNECTION_TYPES are all 'auto'), so the three

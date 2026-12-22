@@ -2,10 +2,10 @@ import { describe, it, expect, beforeEach } from 'vitest'
 import { readFileSync } from 'fs'
 import { resolve } from 'path'
 import { render, screen, act } from '@testing-library/react'
-import { THEME_KEY, applyTheme, getTheme, initTheme, setTheme, useTheme } from '../../utils_beach/theme_beach'
+import { THEMES, THEME_KEY, applyTheme, getTheme, initTheme, setTheme, useTheme } from '../../utils_beach/theme_beach'
 import { TEAM_COLOUR_MARK, teamBoxStyle } from '../../utils_beach/teamColours_beach'
 
-// Light / dark / e-ink: one value in localStorage, shown as <html data-theme>.
+// Light / dark: one value in localStorage, shown as <html data-theme>.
 // The boot script in vite.config.js reads the same key before the first paint.
 
 function Probe() {
@@ -27,11 +27,17 @@ describe('colour theme', () => {
     expect(getTheme()).toBe('light')
   })
 
+  it('no longer has an e-ink theme: a device that stored it reads light, with no attribute', () => {
+    expect(THEMES).toEqual(['light', 'dark'])
+    localStorage.setItem(THEME_KEY, 'eink')
+    expect(getTheme()).toBe('light')
+    initTheme()
+    expect(document.documentElement.hasAttribute('data-theme')).toBe(false)
+  })
+
   it('stores the choice and sets data-theme (none for light)', () => {
-    setTheme('eink')
-    expect(localStorage.getItem(THEME_KEY)).toBe('eink')
-    expect(document.documentElement.getAttribute('data-theme')).toBe('eink')
     setTheme('dark')
+    expect(localStorage.getItem(THEME_KEY)).toBe('dark')
     expect(document.documentElement.getAttribute('data-theme')).toBe('dark')
     setTheme('light')
     expect(localStorage.getItem(THEME_KEY)).toBe('light')
@@ -42,6 +48,8 @@ describe('colour theme', () => {
     setTheme('neon')
     expect(localStorage.getItem(THEME_KEY)).toBe('light')
     applyTheme('neon')
+    expect(document.documentElement.hasAttribute('data-theme')).toBe(false)
+    applyTheme('eink')
     expect(document.documentElement.hasAttribute('data-theme')).toBe(false)
   })
 
@@ -54,16 +62,16 @@ describe('colour theme', () => {
       localStorage.setItem(THEME_KEY, 'eink')
       window.dispatchEvent(new StorageEvent('storage', { key: THEME_KEY }))
     })
-    expect(screen.getByTestId('theme').textContent).toBe('eink')
+    expect(screen.getByTestId('theme').textContent).toBe('light')
   })
 
   it('initTheme applies the stored theme without the boot script', () => {
-    localStorage.setItem(THEME_KEY, 'eink')
-    initTheme()
-    expect(document.documentElement.getAttribute('data-theme')).toBe('eink')
     localStorage.setItem(THEME_KEY, 'dark')
-    window.dispatchEvent(new StorageEvent('storage', { key: THEME_KEY }))
+    initTheme()
     expect(document.documentElement.getAttribute('data-theme')).toBe('dark')
+    localStorage.setItem(THEME_KEY, 'light')
+    window.dispatchEvent(new StorageEvent('storage', { key: THEME_KEY }))
+    expect(document.documentElement.hasAttribute('data-theme')).toBe(false)
   })
 
   it('every page entry calls initTheme', () => {
@@ -77,7 +85,7 @@ describe('colour theme', () => {
     // theme-boot.js since the CSP allows it by its hash (csp.js); vite.config.js injects it
     const config = readFileSync(resolve(__dirname, '../../../theme-boot.js'), 'utf-8')
     expect(config).toContain(`localStorage.getItem('${THEME_KEY}')`)
-    expect(config).toContain("t==='dark'||t==='eink'")
+    expect(config).toContain("if(t==='dark')")
   })
 
   it('team colour boxes carry the mark the themes look for', () => {

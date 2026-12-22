@@ -63,7 +63,7 @@ describe('Options labels', () => {
   })
 
   it('no French Options label is the English one (names and codes excepted)', () => {
-    const same = new Set(['Options', 'Auto', 'Auto ({{mode}})', 'WebSocket', 'E-ink', 'Smartphone', 'Livescore', 'Cloud (backend.openvolley.app)', 'Lucide (ISC) · Phosphor (MIT)'])
+    const same = new Set(['Options', 'Auto', 'Auto ({{mode}})', 'WebSocket', 'Smartphone', 'Livescore', 'Cloud (backend.openvolley.app)', 'Lucide (ISC) · Phosphor (MIT)'])
     for (const [key, v] of flatten(en.options, 'options.')) {
       const f = get(fr, key)
       if (same.has(v)) continue
