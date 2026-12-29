@@ -72,7 +72,7 @@ describe('Scoreboard_beach: the set 3 coin toss in the interval', () => {
     await waitFor(() => expect(toss()).toBeTruthy(), { timeout: 8000 })
 
     // what each committed change shows: the toss buttons, the toss in LAST ACTION
-    const tossInLastAction = () => /coin toss/i.test(document.querySelector('[data-testid="last-action"]')?.textContent || '')
+    const tossInLastAction = () => /toss/i.test(document.querySelector('[data-testid="last-action"]')?.textContent || '')
     const states = []
     const observer = new MutationObserver(() => {
       states.push({ tossButtons: !!toss(), lastAction: tossInLastAction() })

@@ -92,9 +92,9 @@ describe('Scoreboard_beach: the live state of a time-out', () => {
   it('says the 45 s the screen counts', async () => {
     const matchId = await setUpLiveSet()
     render(<ScaleProvider><AlertProvider><LoggingProvider><Scoreboard matchId={matchId} /></LoggingProvider></AlertProvider></ScaleProvider>)
-    await waitFor(() => expect(document.querySelector('button[title="Timeout"]:not([disabled])')).toBeTruthy(), { timeout: 8000 })
+    await waitFor(() => expect(document.querySelector('button[title="Time-out"]:not([disabled])')).toBeTruthy(), { timeout: 8000 })
     await settle()
-    fireEvent.click(document.querySelector('button[title="Timeout"]:not([disabled])'))
+    fireEvent.click(document.querySelector('button[title="Time-out"]:not([disabled])'))
     await waitFor(() => expect(button('Confirm time-out')).toBeTruthy())
     fireEvent.click(button('Confirm time-out'))
     const timeoutStates = () => upserts.filter(u => u.table === 'match_live_state' && u.row.last_event_type === 'timeout').map(u => u.row)
@@ -115,9 +115,9 @@ describe('Scoreboard_beach: the live state of a time-out', () => {
     try {
       const matchId = await setUpLiveSet()
       render(<ScaleProvider><AlertProvider><LoggingProvider><Scoreboard matchId={matchId} /></LoggingProvider></AlertProvider></ScaleProvider>)
-      await waitFor(() => expect(document.querySelector('button[title="Timeout"]:not([disabled])')).toBeTruthy(), { timeout: 8000 })
+      await waitFor(() => expect(document.querySelector('button[title="Time-out"]:not([disabled])')).toBeTruthy(), { timeout: 8000 })
       await settle()
-      fireEvent.click(document.querySelector('button[title="Timeout"]:not([disabled])'))
+      fireEvent.click(document.querySelector('button[title="Time-out"]:not([disabled])'))
       await waitFor(() => expect(button('Confirm time-out')).toBeTruthy())
       const before = Date.now()
       fireEvent.click(button('Confirm time-out'))

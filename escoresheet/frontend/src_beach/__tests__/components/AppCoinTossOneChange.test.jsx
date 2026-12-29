@@ -29,12 +29,12 @@ describe('App: confirming the coin toss', () => {
     mountApp()
     await waitFor(() => expect(button('Continue match')).toBeTruthy(), { timeout: 8000 })
     fireEvent.click(button('Continue match'))
-    await waitFor(() => expect(button('Confirm the coin toss')).toBeTruthy(), { timeout: 8000 })
+    await waitFor(() => expect(button('Confirm the toss')).toBeTruthy(), { timeout: 8000 })
 
     const { states, stop } = track(() => {
       const text = document.body.textContent
       return {
-        confirm: !!button('Confirm the coin toss', { enabled: false }),
+        confirm: !!button('Confirm the toss', { enabled: false }),
         returnToMatch: !!button('Return to match', { enabled: false }),
         loading: /Loading(\.\.\.|…)/.test(text),
         // the start-up dialog ('Syncing match data...', 'Match initialised'):
@@ -44,7 +44,7 @@ describe('App: confirming the coin toss', () => {
         scoreboard: /Last action/.test(text) && !!button('Start set', { enabled: false })
       }
     })
-    fireEvent.click(button('Confirm the coin toss'))
+    fireEvent.click(button('Confirm the toss'))
     await waitFor(() => expect(states.at(-1)?.scoreboard).toBe(true), { timeout: 15000 })
     await sleep(500)
     stop()

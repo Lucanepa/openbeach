@@ -1,4 +1,4 @@
-// The interval's taps survive an undo. "Switch sides", "Switch serve" and
+// The interval's taps survive an undo. "Switch sides", "Switch service" and
 // the service order boxes write the match and log no event; the undo
 // restores the stateSnapshot of the event before the one it takes back. A
 // snapshot taken before those taps put them back: toss, a sanction in the

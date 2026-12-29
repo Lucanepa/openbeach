@@ -122,7 +122,7 @@ describe('InteractiveGuide: translated', () => {
   it.each([
     ['de', ['Aufschlagreihenfolge', 'Auszeiten', 'Sätze und Seitenwechsel', 'Satz 3 (Entscheidungssatz)'], /Timeout|Ballwechsel|Auswechslung|Captain/],
     ['fr', ['Ordre au service', 'Temps-morts', 'Sets et changements de camp', 'Set 3 (set décisif)'], /temps mort|rallye|remplacement|Timeout/],
-    ['it', ['Ordine di battuta', 'Timeout', 'Set e cambi di campo', 'Set 3 (set decisivo)'], /sostituzion|Substitution/]
+    ['it', ['Ordine di servizio', 'Tempi di riposo', 'Set e cambi di campo', 'Set 3 (set decisivo)'], /sostituzion|Substitution/]
   ])('%s: the scoreboard section in the official terms', async (lng, terms, wrong) => {
     await i18n.changeLanguage(lng)
     render(<InteractiveGuide open={true} onClose={() => {}} />)

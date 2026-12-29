@@ -1,7 +1,7 @@
 // CoinToss_beach in the OpenBeach screencast of 2026-10-08: full window
 // width, the two switch keys apart from each other, no Serve / Receive
 // words (team B's column was empty), the Scoresheet menu opening over
-// "Confirm the coin toss", and the winner's choice (rule 7.1.2) not kept.
+// "Confirm the toss", and the winner's choice (rule 7.1.2) not kept.
 import { describe, it, expect, vi, beforeAll, afterAll, beforeEach } from 'vitest'
 import { render, screen, fireEvent, act, waitFor } from '@testing-library/react'
 import Dexie from 'dexie'
@@ -48,12 +48,12 @@ beforeEach(async () => {
 describe('CoinToss_beach layout', () => {
   it('a centred card; both switch keys one width, top-aligned; Serve and Receive named', async () => {
     const { container } = render(<CoinToss matchId={matchId} onConfirm={() => {}} onBack={() => {}} />)
-    await screen.findByRole('button', { name: /Switch serve/ })
+    await screen.findByRole('button', { name: /Switch service/ })
     expect(container.firstChild.className).toMatch(/max-w-\[1200px\]/)
     const switches = screen.getByTestId('coin-toss-switches')
     expect(switches.className).toMatch(/sm:justify-start/)
     expect(switches.className).not.toMatch(/(^|\s)self-stretch/)
-    const keys = [screen.getByRole('button', { name: /Switch teams/ }), screen.getByRole('button', { name: /Switch serve/ })]
+    const keys = [screen.getByRole('button', { name: /Switch teams/ }), screen.getByRole('button', { name: /Switch service/ })]
     for (const k of keys) expect(k.className).toMatch(/\bw-48\b/)
     expect(screen.getByTestId('coin-toss-serve-A').textContent).toBe('Serve')
     expect(screen.getByTestId('coin-toss-serve-B').textContent).toBe('Receive')
@@ -76,7 +76,7 @@ describe('CoinToss_beach layout', () => {
     const choice = await screen.findByRole('radiogroup', { name: 'The winner chose' })
     await act(async () => { fireEvent.click(screen.getByRole('radio', { name: 'Court side' })) })
     expect(choice).toBeInTheDocument()
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Confirm the coin toss' })) })
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Confirm the toss' })) })
     await waitFor(async () => expect((await db.matches.get(matchId)).coinTossChoice).toBe('side'))
     const ev = (await db.events.toArray()).find(e => e.type === 'coin_toss')
     expect(ev.payload.coinTossChoice).toBe('side')
@@ -96,7 +96,7 @@ describe('CoinToss_beach team bands', () => {
     const { contrastRatio } = await import('../../utils_beach/teamColours_beach')
     await db.teams.update((await db.matches.get(matchId)).team2Id, { color: '#ffffff' })
     render(<CoinToss matchId={matchId} onConfirm={() => {}} onBack={() => {}} />)
-    await screen.findByRole('button', { name: /Switch serve/ })
+    await screen.findByRole('button', { name: /Switch service/ })
     const band = (name) => [...document.querySelectorAll('[data-team-band]')].find(el => el.title === name)
     await waitFor(() => expect(band('Schmidt / Fischer')?.style.backgroundColor).toBe('rgb(255, 255, 255)'))
     const ring = band('Schmidt / Fischer').style.boxShadow.match(/^inset 0 0 0 2px (#[0-9a-f]{6})$/)

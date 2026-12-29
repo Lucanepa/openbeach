@@ -153,7 +153,7 @@ describe('Scoreboard "Swap team A ↔ B" writes one patch to both places', () =>
   })
 })
 
-// Manual changes > "Switch serve": beach's deciding set is 3 (the button
+// Manual changes > "Switch service": beach's deciding set is 3 (the button
 // checked indoor's 5 and changed firstServe in set 3)
 describe('setFirstServer / switchFirstServeUpdate', () => {
   const match = { coinTossTeamA: 'team2', coinTossTeamB: 'team1', firstServe: 'team1', coinTossServeA: false, coinTossServeB: true }

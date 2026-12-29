@@ -1,6 +1,6 @@
 // CoinToss_beach: a captain's (or coach's) signature is saved to the match
 // the moment its pad is confirmed, and queued for the cloud, not kept in
-// React state until "Confirm coin toss result": a reload lost it (OpenVolley
+// React state until "Confirm toss result": a reload lost it (OpenVolley
 // 703cfa9c, owner 2026-10-07: "save the signatures as soon as they're made").
 import { describe, it, expect, vi, beforeAll, afterAll, beforeEach } from 'vitest'
 import { render, screen, fireEvent, act, waitFor, cleanup } from '@testing-library/react'

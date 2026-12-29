@@ -98,7 +98,7 @@ describe('beachLineup_beach: the service order of a set (teamFirstServer)', () =
     expect(serviceOrderLineupPayload('team2', 1, 2, false)).toEqual({ team: 'team2', lineup: { II: 1, IV: 2 }, isInitial: true, firstServer: 1 })
   })
 
-  it('the line-up shown: by the set\'s order and the set\'s keys of now ("Switch serve" since)', () => {
+  it('the line-up shown: by the set\'s order and the set\'s keys of now ("Switch service" since)', () => {
     const players = [{ number: 7 }, { number: 4 }]
     const events = [ordered(3, 'team1', 4)]
     expect(serviceOrderLineup(match, events, 1, 'team1', players)).toEqual({ I: 4, III: 7 })

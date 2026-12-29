@@ -160,7 +160,7 @@ describe('Scoreboard_beach: the interval\'s chooser pick is kept with the match'
 
     mount(matchId)
     await waitFor(() => expect(byId('interval-chooser')).toBeTruthy(), { timeout: 8000 })
-    expect(byId('interval-chooser').textContent).toBe('B · Gamma / Delta chooses (lost the coin toss)')
+    expect(byId('interval-chooser').textContent).toBe('B · Gamma / Delta chooses (lost the toss)')
     await waitFor(() => expect(byId('interval-serve-row')).toBeTruthy(), { timeout: 5000 })
     expect(pressed('interval-choice-serve')).toBe(true)
     expect(rowLabel('serve')).toBe('B · Gamma / Delta: serve or receive')

@@ -1,7 +1,7 @@
 // The set 3 coin toss and the interval's choices leave the device. The toss
 // wrote its event with db.events.add: no sync job (the server never had it)
 // and no live-state push, so the referee and the livescore learnt of it only
-// with the next action; "Switch sides" / "Switch serve" pushed nothing either
+// with the next action; "Switch sides" / "Switch service" pushed nothing either
 // (found by a check, 2026-10-09). As OpenVolley's set 5 setup (syncSet5Setup):
 // the toss is logged like every event (its sync job, the tablets) and pushes
 // the live state, and each choice pushes it too, in the break.

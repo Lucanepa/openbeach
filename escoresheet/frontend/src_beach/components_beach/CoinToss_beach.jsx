@@ -1537,7 +1537,7 @@ export default function CoinToss({ matchId, onConfirm, onBack }) {
           )}
         >
           {won && <Check size={16} aria-hidden="true" />}
-          {t('coinToss.wonCoinToss', 'Won the coin toss')}
+          {t('coinToss.wonCoinToss', 'Won the toss')}
         </button>
         {/* The winner's choice (rule 7.1.2); the same room in both columns */}
         <div className="mb-4 flex min-h-11 items-center justify-center">
@@ -1627,7 +1627,7 @@ export default function CoinToss({ matchId, onConfirm, onBack }) {
           <div className="flex items-center justify-center">
             <button type="button" className={SWITCH_BTN} onClick={switchServe}>
               <ArrowLeftRight size={18} aria-hidden="true" />
-              {t('coinToss.switchServeButton', 'Switch serve')}
+              {t('coinToss.switchServeButton', 'Switch service')}
             </button>
           </div>
         </div>
@@ -2328,7 +2328,7 @@ export default function CoinToss({ matchId, onConfirm, onBack }) {
                             className={toggleBtn(isFirstServe, 'border-sky-600 bg-sky-50 text-sky-800')}
                           >
                             <Volleyball size={18} aria-hidden="true" />
-                            {t('coinToss.firstServe', 'First serve')}
+                            {t('coinToss.firstServe', 'First service')}
                             {isFirstServe && <Check size={16} aria-hidden="true" />}
                           </button>
                         </div>
