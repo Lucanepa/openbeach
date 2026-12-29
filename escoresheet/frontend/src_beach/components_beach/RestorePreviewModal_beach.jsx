@@ -74,7 +74,7 @@ const SANCTION_TONE = {
 function Lineup({ lineup, t }) {
   // Player 1 and player 2 in service order (whatever keys the line-up has)
   const keys = serviceOrderKeys(lineup)
-  if (keys.length === 0) return <p className="text-xs text-stone-500">{t('restorePreview.noLineup', 'No lineup')}</p>
+  if (keys.length === 0) return <p className="text-xs text-stone-500">{t('restorePreview.noLineup', 'No line-up')}</p>
   return (
     <div className="grid grid-cols-2 gap-2">
       {keys.map((pos, i) => {
@@ -168,10 +168,10 @@ export default function RestorePreviewModal({ preview, loading = false, error = 
         </p>
 
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <Block title={team1} aside={<span className="text-xs tabular-nums text-stone-500">{t('restorePreview.timeouts', { count: s.team1Timeouts, defaultValue: 'Timeouts {{count}}/1' })}</span>}>
+          <Block title={team1} aside={<span className="text-xs tabular-nums text-stone-500">{t('restorePreview.timeouts', { count: s.team1Timeouts, defaultValue: 'Time-outs {{count}}/1' })}</span>}>
             <Lineup lineup={s.team1Lineup} t={t} />
           </Block>
-          <Block title={team2} aside={<span className="text-xs tabular-nums text-stone-500">{t('restorePreview.timeouts', { count: s.team2Timeouts, defaultValue: 'Timeouts {{count}}/1' })}</span>}>
+          <Block title={team2} aside={<span className="text-xs tabular-nums text-stone-500">{t('restorePreview.timeouts', { count: s.team2Timeouts, defaultValue: 'Time-outs {{count}}/1' })}</span>}>
             <Lineup lineup={s.team2Lineup} t={t} />
           </Block>
         </div>

@@ -243,7 +243,7 @@ describe('Referee_beach: a plain-number line-up', () => {
 // event › Lineup, the Current set's "Server" switch; owner 2026-11-30) is the
 // team's service order: from the match's events (no live state yet) the
 // referee shows it under the set's keys of now, as the scorer's live state
-// does, not the keys stored when it was added ("Switch serve" since: team 2
+// does, not the keys stored when it was added ("Switch service" since: team 2
 // serves first, so team 1 is II / IV). An older line-up shows as stored.
 describe('Referee_beach: a line-up of the set from the events', () => {
   beforeEach(() => { relay.subscriber = null })

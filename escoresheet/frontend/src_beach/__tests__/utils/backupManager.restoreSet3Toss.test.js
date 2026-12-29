@@ -89,7 +89,7 @@ describe('restore by PIN: the set 3 coin toss', () => {
     expect(leftTeamInSet(3, restored)).toBe('A')
   })
 
-  it('the interval\'s "Switch sides" and "Switch serve" after the toss (only the live row has them)', async () => {
+  it('the interval\'s "Switch sides" and "Switch service" after the toss (only the live row has them)', async () => {
     const restored = await restore({
       events: [setEnd, toss()],
       liveState: live({ side_a: 'right', serving_team: 'right', last_event_type: 'manual_interval_setup', last_event_ts: '2026-10-09T10:02:00.000Z' })

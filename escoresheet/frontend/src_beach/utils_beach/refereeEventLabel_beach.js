@@ -52,7 +52,7 @@ export function refereeEventLabel(lastEvent, ctx) {
     case 'point':
       return withScore(t('refereeDashboard.events.point', 'Point'))
     case 'timeout':
-      return withScore(t('refereeDashboard.events.timeout', 'Timeout'))
+      return withScore(t('refereeDashboard.events.timeout', 'Time-out'))
     case 'challenge':
       return withScore(t('referee.events.teamBmp', 'Team BMP'))
     case 'challenge_outcome': {

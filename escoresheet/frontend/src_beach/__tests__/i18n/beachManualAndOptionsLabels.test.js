@@ -96,7 +96,7 @@ describe('the guide: the technical time-out is in every match', () => {
     de: /in jedem Spiel \(offizielles Spiel wie Testspiel\)/,
     'de-CH': /i jedem Spiil \(offiziells Spiil wie Testspiil\)/,
     fr: /dans chaque match \(match officiel comme match amical\)/,
-    it: /in ogni partita \(ufficiale o test\)/
+    it: /in ogni gara \(ufficiale o test\)/
   }
   it.each(Object.keys(LOCALES))('%s', (l) => {
     const tip = LOCALES[l].interactiveGuide.scoreboard.toTip

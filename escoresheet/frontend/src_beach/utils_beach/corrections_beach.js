@@ -298,7 +298,7 @@ export function describeEvent(ev, events, ctx = {}) {
       title = tr(t, 'corrections.describe.decisionChange', 'Decision change')
       break
     case 'coin_toss':
-      title = tr(t, 'corrections.describe.coinToss', 'Coin toss')
+      title = tr(t, 'corrections.describe.coinToss', 'Toss')
       break
     default:
       title = String(ev.type || '?').replace(/_/g, ' ')

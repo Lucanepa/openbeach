@@ -15,7 +15,7 @@ export async function tapInterval(kind, root = document) {
     const choose = q('interval-choice-side', root)
     if (!choose) {
       // no toss recorded (an older match): the plain switches
-      const label = kind === 'side' ? 'Switch sides' : 'Switch serve'
+      const label = kind === 'side' ? 'Switch sides' : 'Switch service'
       const plain = [...(q('interval-choice', root)?.querySelectorAll('button') || [])].find(b => b.textContent.trim() === label)
       if (!plain) throw new Error('no interval choice on screen')
       fireEvent.click(plain)

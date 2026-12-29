@@ -1,4 +1,4 @@
-// Manual changes > Current set > "Switch serve". It checked `set index === 5`
+// Manual changes > Current set > "Switch service". It checked `set index === 5`
 // (left over from indoor): beach's deciding set is 3, so in set 3 it changed
 // the match's firstServe instead of the set's own toss (set3FirstServe) and
 // appeared to do nothing. It also wrote coinTossServeA without
@@ -70,7 +70,7 @@ async function openCurrentSet() {
   fireEvent.click(await screen.findByText('Manual changes'))
   await waitFor(() => expect(button('Current set')).toBeTruthy(), { timeout: 5000 })
   fireEvent.click(button('Current set'))
-  await waitFor(() => expect(button('Switch serve')).toBeTruthy(), { timeout: 5000 })
+  await waitFor(() => expect(button('Switch service')).toBeTruthy(), { timeout: 5000 })
   await settle()
 }
 
@@ -79,7 +79,7 @@ const servingBox = () => [...document.querySelectorAll('div')]
   .filter(d => d.children.length > 0 && /TEAM [12]/.test(d.textContent) && d.querySelector('svg') && d.textContent.length < 40)
   .map(d => d.textContent)
 
-describe('Scoreboard_beach: Manual changes > Switch serve', () => {
+describe('Scoreboard_beach: Manual changes > Switch service', () => {
   it('set 3: switches the set\'s own first server (set3FirstServe), not the match\'s firstServe', async () => {
     const { t1, t2 } = await addTeams()
     const start = new Date(Date.now() - 2400000).toISOString()
@@ -102,7 +102,7 @@ describe('Scoreboard_beach: Manual changes > Switch serve', () => {
     // A (team 1) serves first in set 3
     expect(servingBox().some(t => t.includes('ALB'))).toBe(true)
 
-    fireEvent.click(button('Switch serve'))
+    fireEvent.click(button('Switch service'))
     await waitFor(async () => expect((await db.matches.get(matchId)).set3FirstServe).toBe('B'), { timeout: 5000 })
     const match = await db.matches.get(matchId)
     // the match's first serve (sets 1 and 2) and its coin toss are untouched
@@ -125,7 +125,7 @@ describe('Scoreboard_beach: Manual changes > Switch serve', () => {
     render(<ScaleProvider><AlertProvider><LoggingProvider><Scoreboard matchId={matchId} /></LoggingProvider></AlertProvider></ScaleProvider>)
     await openCurrentSet()
 
-    fireEvent.click(button('Switch serve'))
+    fireEvent.click(button('Switch service'))
     await waitFor(async () => expect((await db.matches.get(matchId)).firstServe).toBe('team2'), { timeout: 5000 })
     expect(await db.matches.get(matchId)).toMatchObject({ coinTossServeA: false, coinTossServeB: true })
 

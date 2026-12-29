@@ -5276,7 +5276,7 @@ const [betweenSetsCountdown, setBetweenSetsCountdown] = useState(null) // { coun
         : (data?.match?.team2Name || data?.team2Team?.name || data?.team2Team?.shortName || 'team2')
       // Determine if first serve is Team A or Team B
       const firstServeLabel = event.payload?.firstServe === event.payload?.teamA ? 'A' : 'B'
-      eventDescription = `${t('corrections.describe.coinToss', 'Coin toss')} - ${t('scoreboard.actions.coinTossDetail', 'A: {{a}}, B: {{b}}, first serve: {{serve}}', { a: teamAName, b: teamBName, serve: firstServeLabel })}`
+      eventDescription = `${t('corrections.describe.coinToss', 'Toss')} - ${t('scoreboard.actions.coinTossDetail', 'A: {{a}}, B: {{b}}, first service: {{serve}}', { a: teamAName, b: teamBName, serve: firstServeLabel })}`
     } else if (event.type === 'point') {
       eventDescription = `${t('corrections.describe.point', 'Point')} — ${teamName} (${scoreText(team1Score, team2Score)})`
     } else if (event.type === 'timeout') {
@@ -5339,7 +5339,7 @@ const [betweenSetsCountdown, setBetweenSetsCountdown] = useState(null) // { coun
     } else if (event.type === 'set3_coin_toss') {
       const leftTeam = event.payload?.leftTeam || '?'
       const firstServe = event.payload?.firstServe || '?'
-      eventDescription = `${t('scoreboard.actions.set3CoinToss', 'Set 3 coin toss')} — ${t('scoreboard.actions.set3CoinTossDetail', 'left: Team {{left}}, first serve: Team {{serve}}', { left: leftTeam, serve: firstServe })}`
+      eventDescription = `${t('scoreboard.actions.set3CoinToss', 'Set 3 toss')} — ${t('scoreboard.actions.set3CoinTossDetail', 'left: Team {{left}}, first service: Team {{serve}}', { left: leftTeam, serve: firstServe })}`
     } else if (event.type === 'set3_coin_toss_winner') {
       const winner = event.payload?.winner
       const winnerTeamName = winner === 'team1'
@@ -5347,7 +5347,7 @@ const [betweenSetsCountdown, setBetweenSetsCountdown] = useState(null) // { coun
         : winner === 'team2'
           ? (data?.team2Team?.name || data?.team2Team?.shortName || 'Team 2')
           : '?'
-      eventDescription = `${t('scoreboard.actions.set3CoinTossWinner', 'Set 3 coin toss winner')} — ${winnerTeamName}`
+      eventDescription = `${t('scoreboard.actions.set3CoinTossWinner', 'Set 3 toss winner')} — ${winnerTeamName}`
     } else if (event.type === 'sanction') {
       const sanctionType = event.payload?.type || 'unknown'
       const sanctionLabel = SANCTION_LABELS[sanctionType]
@@ -8200,7 +8200,7 @@ const [betweenSetsCountdown, setBetweenSetsCountdown] = useState(null) // { coun
         status: rallyStatus,
         startLabel,
         startDisabled,
-        startTitle: set3TossPending ? t('scoreboard.set3TossFirst', 'Record the set 3 coin toss first') : undefined,
+        startTitle: set3TossPending ? t('scoreboard.set3TossFirst', 'Record the set 3 toss first') : undefined,
         canReplayRally,
         isRallyReplayed
       },
@@ -9678,7 +9678,7 @@ const [betweenSetsCountdown, setBetweenSetsCountdown] = useState(null) // { coun
                               marginBottom: '24px',
                               textAlign: 'center'
                             }}>
-                              {t('scoreboard.set3CoinToss', 'Set 3 coin toss')}
+                              {t('scoreboard.set3CoinToss', 'Set 3 toss')}
                             </div>
                             {/* the toss buttons in the court's order (the team cards) */}
                             <div style={{ display: 'flex', gap: '16px' }}>
@@ -10764,7 +10764,7 @@ const [betweenSetsCountdown, setBetweenSetsCountdown] = useState(null) // { coun
                                     className={cn('rally-btn start', SB_RALLY_START)}
                                     onClick={() => tapStartRally()}
                                     disabled={data?.match?.status === 'complete' || set3TossPending}
-                                    title={set3TossPending ? t('scoreboard.set3TossFirst', 'Record the set 3 coin toss first') : undefined}
+                                    title={set3TossPending ? t('scoreboard.set3TossFirst', 'Record the set 3 toss first') : undefined}
                                     style={{ padding: '12px 36px', fontSize: '20px', fontWeight: 700, minHeight: 'max(64px, calc(92px * var(--scale-factor, 1)))' }}
                                   >
                                     {data?.match?.status === 'not_started'
@@ -15638,7 +15638,7 @@ const [betweenSetsCountdown, setBetweenSetsCountdown] = useState(null) // { coun
       {medicalModal && medicalModal.started && (
         <Modal
           title={medicalModal.type === 'mto'
-            ? t('scoreboard.mtoTitle', 'Medical Timeout (MTO)')
+            ? t('scoreboard.mtoTitle', 'Medical Time-out (MTO)')
             : `${t('scoreboard.ritTitle', 'Recovery Interruption Time (RIT)')} - ${
                 medicalModal.ritType === 'no_blood' ? t('scoreboard.ritNoBlood', 'No blood') :
                 medicalModal.ritType === 'toilet' ? t('scoreboard.ritToilet', 'Use of toilet') :

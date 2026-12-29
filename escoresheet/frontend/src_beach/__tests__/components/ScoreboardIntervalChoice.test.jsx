@@ -122,7 +122,7 @@ describe('Scoreboard_beach: the interval before set 2 (rules 7.1.2.3, 18.1.1)', 
     // the interval: who chooses, and why
     await waitFor(() => expect(byId('interval-chooser')).toBeTruthy(), { timeout: 8000 })
     await settle()
-    expect(byId('interval-chooser').textContent).toBe('B · Gamma / Delta chooses (lost the coin toss)')
+    expect(byId('interval-chooser').textContent).toBe('B · Gamma / Delta chooses (lost the toss)')
     // nothing moved: no change of courts at 35, set 2 on set 1's last side
     expect(await db.events.where({ matchId, type: 'court_switch' }).count()).toBe(0)
     expect((await match(matchId)).setLeftTeamOverrides).toEqual({ 1: 'B', 2: 'B' })
@@ -175,8 +175,8 @@ describe('Scoreboard_beach: the interval before set 2 (rules 7.1.2.3, 18.1.1)', 
     const boxOf = (team) => changeOf(team).closest('[data-testid="serve-order"]')
     expect(changeOf('A · Alpha / Beta').textContent.trim()).toBe('Change')
     expect(changeOf('A · Alpha / Beta').getAttribute('aria-label'))
-      .toBe('Change the serve order of A · Alpha / Beta: #2 Beta serves first, then #1 Alpha')
-    expect(boxOf('A · Alpha / Beta').textContent).toContain('Serve order')
+      .toBe('Change the service order of A · Alpha / Beta: #2 Beta serves first, then #1 Alpha')
+    expect(boxOf('A · Alpha / Beta').textContent).toContain('Service order')
     expect(boxOf('A · Alpha / Beta').textContent).toContain('1 · #1 Alpha')
     expect(boxOf('A · Alpha / Beta').textContent).toContain('2 · #2 Beta')
 
@@ -219,7 +219,7 @@ describe('Scoreboard_beach: the interval before set 3 (rule 7.1.2.3: a new toss)
 
     fireEvent.click(byId('set3-toss-A'))
     await waitFor(() => expect(byId('interval-chooser')).toBeTruthy(), { timeout: 5000 })
-    expect(byId('interval-chooser').textContent).toBe('A · Alpha / Beta chooses (won the set 3 coin toss)')
+    expect(byId('interval-chooser').textContent).toBe('A · Alpha / Beta chooses (won the set 3 toss)')
     // the toss moved nothing
     expect((await match(matchId)).set3LeftTeam).toBe('B')
     await settle()
@@ -296,12 +296,12 @@ describe('Scoreboard_beach: the interval on the phone layout', () => {
     await waitFor(() => expect(byId('interval-chooser', phone())).toBeTruthy(), { timeout: 8000 })
     await settle()
     const view = phone()
-    expect(byId('interval-chooser', view).textContent).toBe('B · Gamma / Delta chooses (lost the coin toss)')
+    expect(byId('interval-chooser', view).textContent).toBe('B · Gamma / Delta chooses (lost the toss)')
 
     // the serve order: "Change" buttons, named for screen readers
-    const changes = within(view).getAllByRole('button', { name: /^Change the serve order of / })
+    const changes = within(view).getAllByRole('button', { name: /^Change the service order of / })
     expect(changes.map(b => b.textContent.trim())).toEqual(['Change', 'Change'])
-    fireEvent.click(within(view).getByRole('button', { name: /^Change the serve order of B · Gamma \/ Delta/ }))
+    fireEvent.click(within(view).getByRole('button', { name: /^Change the service order of B · Gamma \/ Delta/ }))
     await waitFor(async () => expect((await match(matchId)).team2FirstServe).toBe(2))
     await settle()
 

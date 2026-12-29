@@ -81,7 +81,7 @@ describe('SyncSignInBanner', () => {
   })
 
   // Floating at the bottom of the page (the coin toss, the setup), the
-  // banner lay over the page's last action, "Confirm the coin toss", at every
+  // banner lay over the page's last action, "Confirm the toss", at every
   // common window size, and no scroll position showed it (stress test
   // 2026-10-25): it now keeps its space free under the page (App's .panel
   // pads its scroll end by SYNC_BANNER_SPACE_VAR).

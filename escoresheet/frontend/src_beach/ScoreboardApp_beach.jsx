@@ -543,7 +543,7 @@ export default function ScoreboardApp() {
         {timeoutActive && (
           <div className="scoreboard-timeout-overlay">
             <div className="scoreboard-timeout-text">
-              {t('scoreboard.displayTimeout', 'TIMEOUT')}
+              {t('scoreboard.displayTimeout', 'TIME-OUT')}
             </div>
           </div>
         )}

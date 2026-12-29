@@ -3,7 +3,7 @@
 // 7 / 5 points, after the TTO, back), Manual changes' "Switch sides", "Swap
 // team A ↔ B" and the server order buttons added { createdAt } jobs with no
 // status: none of them ever reached the cloud (found 2026-10-09, next to
-// "Switch serve"). Read from the source, as coinTossSwap.test does.
+// "Switch service"). Read from the source, as coinTossSwap.test does.
 import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'

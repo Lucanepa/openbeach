@@ -306,7 +306,7 @@ describe('captureFullStateSnapshot: a line-up drives the serve', () => {
     expect(s.lineupA.III).toMatchObject({ number: 1, isServing: true })
   })
 
-  it('the keys follow the set\'s first server of now ("Switch serve" after the line-up)', async () => {
+  it('the keys follow the set\'s first server of now ("Switch service" after the line-up)', async () => {
     const matchId = await seedMatch()
     await ordered(matchId, 3, 'team1', 2, { I: 2, III: 1 }) // added while team1 served first
     await db.matches.update(matchId, { firstServe: 'team2' })
